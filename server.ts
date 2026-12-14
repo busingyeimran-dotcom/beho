@@ -870,6 +870,35 @@ ${JSON.stringify(compactFacts)}`;
     }
   });
 
+  // Explicit technical SEO file routes registered BEFORE static middleware and SPA fallback
+  // so Googlebot and browsers always receive XML/plain text (or 404 if missing), never index.html.
+  const seoStaticDir =
+    process.env.NODE_ENV === 'production'
+      ? path.resolve(__dirname, 'dist')
+      : path.resolve(__dirname, 'public');
+
+  const sendSeoStaticFile =
+    (filename: string, contentType: string) => (_req: Request, res: Response) => {
+      const filePath = path.join(seoStaticDir, filename);
+      if (!fs.existsSync(filePath)) {
+        res.status(404).setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        return res.send(`${filename} not found`);
+      }
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.sendFile(filePath, (err) => {
+        if (err && !res.headersSent) {
+          res.status(404).setHeader('Content-Type', 'text/plain; charset=utf-8');
+          res.send(`${filename} not found`);
+        }
+      });
+    };
+
+  app.get('/sitemap.xml', sendSeoStaticFile('sitemap.xml', 'application/xml; charset=utf-8'));
+  app.get('/robots.txt', sendSeoStaticFile('robots.txt', 'text/plain; charset=utf-8'));
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
