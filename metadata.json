@@ -1,0 +1,6 @@
+{
+  "name": "beho",
+  "description": "beho — The only app every business needs. Shop, explore interactive 3D showrooms, and connect directly with verified flagship brands.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1067 @@
+# MASTER DEVELOPMENT PROMPT — MARKETPLACE AUTOMATED BUSINESS AGENT
+## Premium Offline-First Business Intelligence, Product Assistance and Voice Conversation System
+
+You are working inside my EXISTING marketplace application.
+
+Your assignment is to integrate a complete, premium, efficient and offline-first Automated Business Agent experience into the marketplace while preserving the existing application.
+
+This is a real development task, not a conceptual demonstration, wireframe or visual prototype.
+
+Inspect the existing project, understand its current architecture and implement the requirements directly in the application.
+
+Do not unnecessarily redesign, replace or damage existing functionality.
+
+---
+
+# PART 1 — MOST IMPORTANT DEVELOPMENT RULES
+
+Follow these rules throughout development.
+
+1. Preserve the existing marketplace interface, design language, navigation, typography, colours, images, product cards, showroom functionality, seller profiles, buttons and existing interactions.
+
+2. Do not rebuild the entire marketplace.
+
+3. Make the smallest safe modifications necessary to introduce the Automated Agent.
+
+4. Use the existing technology stack, routing system, components and state-management architecture wherever possible.
+
+5. Do not introduce unnecessary libraries or large dependencies.
+
+6. Do not place a large generative AI model inside the Android application.
+
+7. Do not require Gemini API calls for ordinary customer conversations.
+
+8. Do not use cloud AI to answer customer questions during offline operation.
+
+9. Do not download a large local LLM onto the customer's phone.
+
+10. Do not create a resource-intensive conversational AI engine.
+
+11. Prioritize deterministic knowledge retrieval, database indexing and verified answer matching.
+
+12. Both marketplace entry points must open the SAME Automated Agent destination. Do not create two separate agent implementations.
+
+13. Do not invent an external agent URL. Use an existing agent route if available, otherwise create one isolated agent route within the project. If the agent will be hosted separately, make its destination centrally configurable.
+
+14. Do not claim that something is offline unless it has been tested without network connectivity.
+
+15. Complete the implementation, connect the functionality, test it and fix errors. Do not stop after creating the interface.
+
+# PART 2 — MARKETPLACE INTEGRATION: TWO HYPERLINK ENTRY POINTS
+
+The marketplace is the host application. The Automated Agent should be accessible through two convenient locations.
+
+## A. Showroom interface: existing @ button
+
+Locate the existing @ button/icon in the showroom interface.
+
+When the user clicks the @ icon, preserve its existing functionality and introduce an additional elegant menu option:
+
+**Automated Agent**
+
+Use a suitable premium assistant/robot icon.
+
+The menu should feel native to the existing showroom design.
+
+When the user clicks Automated Agent, open the configured Automated Agent destination through a proper application hyperlink or internal navigation route.
+
+The destination should be suitable for the current showroom context.
+
+Where possible, identify the product card or showroom product that the customer was viewing and pass its product ID and seller ID as navigation context.
+
+For example:
+
+- Seller ID.
+- Product ID.
+- Product name.
+- Product category.
+- Current showroom context.
+- Preferred language, if already available.
+
+This allows the agent to understand which business and product the customer is interested in immediately.
+
+Do not force customers to select the business or product again.
+
+Do not introduce an unnecessary chatbot overlay into the showroom.
+
+The showroom should simply provide a clean entry point to the dedicated agent experience.
+
+## B. User profile page: Automated Agent
+
+Locate the existing profile icon and the page or navigation destination it opens.
+
+Preserve its current functionality.
+
+Introduce a clearly visible profile entry labelled exactly:
+
+**Automated Agent**
+
+Use an appropriate assistant icon.
+
+When clicked, open the SAME Automated Agent destination used by the showroom entry point.
+
+For a seller, this should lead to their business agent management and setup experience.
+
+For a buyer, it should lead to the available agent access experience, where appropriate.
+
+Use the authenticated account and role information already available in the marketplace.
+
+Do not expose another seller's private agent settings or business knowledge.
+
+## C. Shared navigation destination
+
+Create a single central configuration for the agent destination.
+
+Use the existing application route if an agent destination already exists.
+
+If an independently hosted agent application is intended, use a single configurable URL:
+
+AUTOMATED_AGENT_URL
+
+Never invent or hard-code an imaginary production URL.
+
+Both the showroom menu and profile page must use the same destination configuration.
+
+If the destination is not yet configured, display a clean, understandable connection message rather than opening a broken page.
+
+Keep the navigation implementation modular so that the external agent can be hosted separately in the future without rebuilding the marketplace.
+
+# PART 3 — THE AUTOMATED AGENT: CORE CONCEPT
+
+Create a fast Offline-First Business Knowledge Assistant.
+
+The agent is NOT supposed to function like ChatGPT.
+
+It must not generate every response using an LLM.
+
+Instead, it operates using pre-prepared, verified business knowledge.
+
+Its primary responsibility is to understand a buyer's question, locate the corresponding business information and return a natural, helpful answer.
+
+Its knowledge comes from four sources:
+
+1. The seller's marketplace business profile.
+2. The seller's catalogue product cards.
+3. The seller's showroom product cards.
+4. The seller's personally supplied questions and answers.
+
+Gemini is used during knowledge preparation and approved knowledge updates, not normal conversation.
+
+The final agent must operate without a generative AI model running on the customer's phone.
+
+No continuous Gemini API calls.
+
+No cloud-dependent question answering.
+
+No large local LLM.
+
+No unnecessary neural inference.
+
+The runtime system should use a lightweight indexed database, structured business records, question matching and deterministic response retrieval.
+
+# PART 4 — MERCHANT KNOWLEDGE COLLECTION
+
+Each seller must have a separate business knowledge collection.
+
+Never mix one seller's private data with another seller's agent.
+
+## A. Business profile knowledge
+
+Extract all relevant existing seller information, including:
+
+- Business name.
+- Business category.
+- Business description.
+- Physical location.
+- Geographic service areas.
+- Business opening hours.
+- Contact information.
+- Delivery availability.
+- Delivery areas.
+- Delivery fees where supplied.
+- Payment methods.
+- Accepted payment conditions.
+- Return policies.
+- Exchange policies.
+- Warranty information.
+- Customer service arrangements.
+- Other relevant business information.
+
+Only use information actually available in the seller's profile or supplied and verified by the seller.
+
+Do not manufacture business policies or details.
+
+## B. Catalogue knowledge
+
+Read the existing marketplace catalogue records.
+
+For each product, extract and organize:
+
+- Product ID.
+- Seller ID.
+- Product name.
+- Category.
+- Brand.
+- Description.
+- Specifications.
+- Price and currency.
+- Product variants.
+- Colours.
+- Sizes.
+- Condition.
+- Availability.
+- Stock quantity, when supplied.
+- Warranty information.
+- Product images and image references.
+- Related products.
+- Additional seller-provided information.
+
+Do not duplicate catalogue records unnecessarily.
+
+The agent should retrieve information directly from the structured product knowledge.
+
+When a product's price or availability changes, its knowledge record must be updated from the original marketplace source.
+
+Do not allow the agent to continue quoting obsolete prices as current.
+
+## C. Showroom knowledge
+
+Read the seller's existing showroom product cards and associated information.
+
+Include relevant physical product details, demonstrations, dimensions, materials, appearance, specifications, configurations and other available attributes.
+
+The showroom and catalogue must remain connected to the same underlying product IDs wherever applicable.
+
+When a customer enters the agent from a particular showroom product, prioritize that product as the conversation context.
+
+## D. Seller-provided questions and answers
+
+Create an intuitive seller questionnaire.
+
+The seller should be able to add questions and answers manually.
+
+For example:
+
+Question: Do you deliver outside Kampala?
+
+Answer: Yes, we deliver to Entebbe, Mukono and other locations at an additional delivery fee.
+
+The seller should be able to add, edit, remove and approve these entries.
+
+Support both text input and voice-assisted answer submission where offline speech recognition is available.
+
+These answers have priority over unverified automatically generated assumptions.
+
+# PART 5 — GEMINI KNOWLEDGE PREPARATION ENGINE
+
+Use Gemini API exclusively for the knowledge preparation and knowledge-improvement stages.
+
+It is not the live conversation brain.
+
+During initial seller setup, Gemini should examine the available business profile, catalogue, showroom records and seller questionnaire.
+
+It should generate a structured collection of likely customer questions, alternative phrasings, synonyms, intent categories and answer templates.
+
+The generated information must be grounded in the supplied seller data.
+
+## Example
+
+Seller data:
+
+Product: Samsung Galaxy S23.
+
+Price: UGX 850,000.
+
+Condition: Used.
+
+Availability: Available.
+
+Storage: 256 GB.
+
+Gemini should generate different customer question variations:
+
+- Do you have an S23?
+- Is the Samsung S23 available?
+- Can I buy the S23 today?
+- How much is the S23?
+- What is its storage?
+- Is the phone new or used?
+- Do you still have this Samsung?
+- Can I get it in 256 GB?
+- Is this phone available in Kampala?
+
+These should connect to the correct structured product facts.
+
+Do not create thousands of redundant answer records when several questions share the same underlying answer.
+
+Use a normalized question and intent structure.
+
+## Required knowledge generation structure
+
+Organize generated knowledge into:
+
+1. Canonical intent.
+2. Alternative customer questions.
+3. Supported language.
+4. Synonyms and phrase variations.
+5. Related product or business ID.
+6. Answer template.
+7. Required data fields.
+8. Source of information.
+9. Verification status.
+10. Last update timestamp.
+
+Example logical record:
+
+{
+  "intent": "product_price",
+  "seller_id": "SELLER_ID",
+  "product_id": "PRODUCT_ID",
+  "question_variants": [
+    "How much is this phone?",
+    "What is the price?",
+    "Phone yino egula mmeka?"
+  ],
+  "answer_template": "The current listed price is {price}.",
+  "source": "marketplace_catalogue",
+  "verification_status": "seller_source_verified"
+}
+
+Use valid structured data and adapt the implementation to the existing project's database technology.
+
+## Generation safeguards
+
+Gemini must never invent:
+
+- Stock availability.
+- Product specifications.
+- Warranty coverage.
+- Delivery fees.
+- Seller addresses.
+- Payment policies.
+- Discounts.
+- Product condition.
+
+When the supplied information is insufficient, classify the question as requiring seller clarification.
+
+Show the seller a review screen before publishing automatically generated answers that could create business commitments.
+
+Once approved, generate the compact offline knowledge package.
+
+# PART 6 — THE THREE-DAY KNOWLEDGE IMPROVEMENT SYSTEM
+
+Introduce a seller knowledge improvement mechanism.
+
+Every approximately three days, create an in-app review task for the seller.
+
+The questions should come primarily from:
+
+- Questions customers asked but the agent could not confidently answer.
+- Frequently repeated questions.
+- Missing product information.
+- Ambiguous answers.
+- New business-specific questions.
+- Information that requires seller confirmation.
+
+Do not unnecessarily interrupt the seller with hundreds of theoretical questions.
+
+Prioritize the most useful unanswered questions.
+
+Example:
+
+CUSTOMER QUESTION REQUIRING SELLER ANSWER:
+
+"Do you accept payment after delivery?"
+
+Provide:
+
+- Text answer.
+- Voice answer, if supported.
+- Save answer button.
+- Edit answer button.
+- Skip button.
+
+After the seller confirms an answer, save it into that seller's knowledge base.
+
+Generate useful question variations from the approved answer and associate them with the correct intent.
+
+The three-day schedule is a review reminder, not a requirement to regenerate the entire knowledge base every three days.
+
+Product price and stock changes should synchronize immediately when the corresponding seller records change.
+
+If the device has been offline, queue updates and synchronize when connectivity becomes available.
+
+Never silently replace an existing verified seller answer with a speculative generated answer.
+
+# PART 7 — ULTRA-LIGHTWEIGHT QUESTION MATCHING ENGINE
+
+This is the most important part of the implementation.
+
+Build a lightweight deterministic retrieval engine.
+
+The agent should not need a generative AI model to understand ordinary predictable customer questions.
+
+Recommended technologies should be selected based on the existing project stack:
+
+- SQLite with FTS5 for a suitable native application.
+- IndexedDB with an efficient search index for a browser-based application.
+- Existing local database technology when appropriate.
+
+Do not install multiple databases unnecessarily.
+
+## Question processing
+
+When a buyer asks a question:
+
+1. Receive the text or locally transcribed speech.
+2. Normalize capitalization, punctuation and unnecessary whitespace.
+3. Detect supported language and phrase variations.
+4. Identify product references, entities and important keywords.
+5. Search the question index.
+6. Retrieve the highest-confidence intent.
+7. Resolve the relevant product and seller context.
+8. Retrieve the corresponding verified answer and structured product facts.
+9. Build a short natural response.
+10. Display or speak the response.
+
+## Matching priority
+
+Use this order:
+
+1. Exact question match.
+2. Normalized phrase match.
+3. Known question variant match.
+4. Synonym and keyword match.
+5. Indexed full-text relevance search.
+6. Context-aware product and business matching.
+
+The engine should rank results and enforce confidence thresholds.
+
+Do not simply select the first vaguely similar question.
+
+If multiple possible answers are equally plausible, ask the customer a short clarification question.
+
+If no reliable match exists, use the unknown-question fallback.
+
+## Important performance objective
+
+For ordinary indexed text queries, target near-instant responses, ideally under approximately 150 milliseconds on a representative mid-range device.
+
+Benchmark actual performance rather than claiming this target has been achieved without testing.
+
+Avoid unnecessary loops over the entire marketplace.
+
+Search only the relevant seller's indexed knowledge.
+
+Use product IDs and seller IDs for efficient lookup.
+
+# PART 8 — CONTEXT-AWARE CONVERSATIONS
+
+The agent should feel conversational even though it does not use a generative AI model.
+
+Build a lightweight conversation context manager.
+
+Example:
+
+CUSTOMER:
+"Do you have a Samsung S23?"
+
+AGENT:
+"Yes, the seller lists the Samsung S23 as available."
+
+CUSTOMER:
+"What colours?"
+
+AGENT:
+"The available colours are black and silver."
+
+CUSTOMER:
+"And how much?"
+
+AGENT:
+"The listed price is UGX 850,000."
+
+The agent should recognize that the second and third questions relate to the previously discussed S23.
+
+Use a small local conversation state containing:
+
+- Current seller ID.
+- Current product ID.
+- Current intent.
+- Previously mentioned attributes.
+- Recent conversation references.
+- Language preference.
+
+Do not store unnecessary sensitive customer information.
+
+Provide a clear conversation reset button.
+
+The context manager must remain deterministic and lightweight.
+
+# PART 9 — UNKNOWN QUESTIONS AND HUMAN ESCALATION
+
+Never fabricate an answer.
+
+If the question cannot be resolved confidently, respond politely.
+
+Example:
+
+"I don't have verified information about that yet. I can send the question to the seller."
+
+Save the question to the seller's unanswered-question queue.
+
+Allow the customer to request seller assistance.
+
+When connected, the unanswered question can be synchronized to the seller.
+
+When offline, save the request locally and mark it as pending delivery.
+
+Do not pretend that the seller received a message while the device is disconnected.
+
+Maintain separate answer status values:
+
+- Verified.
+- Seller-approved.
+- Automatically generated, awaiting approval.
+- Missing information.
+- Outdated.
+- Requires clarification.
+
+# PART 10 — FULLY OFFLINE RUNTIME ARCHITECTURE
+
+The normal customer conversation must work in airplane mode after the required business knowledge and language resources have been installed.
+
+This is a mandatory requirement.
+
+## What must remain local
+
+- Business knowledge database.
+- Question variations.
+- Search index.
+- Product information.
+- Approved answer templates.
+- Conversation context.
+- Language phrase mappings.
+- Required voice resources, when installed.
+- Agent interface assets.
+
+## What must NOT happen during normal offline conversations
+
+- Gemini API requests.
+- Cloud LLM inference.
+- Remote question-answering requests.
+- Cloud-dependent embedding generation.
+- Online speech recognition.
+- Online text-to-speech.
+- Unnecessary remote database queries.
+
+Do not make an API request simply because a customer asks an ordinary product question.
+
+## No large phone AI brain
+
+Do not bundle a large LLM into the Android application.
+
+Do not require a generative language model to be downloaded to answer questions.
+
+Use a deterministic local search and retrieval engine.
+
+The only required local processing should be lightweight text normalization, database searching, matching, context resolution and response assembly.
+
+The application must not consume excessive RAM or battery during ordinary conversations.
+
+If the project supports a native SQLite implementation, prefer that for efficient indexed retrieval.
+
+If it is a web application, use an appropriate browser-local database and offline caching mechanism.
+
+Implement offline-first application asset caching where the existing deployment architecture supports it.
+
+Do not claim that the application is completely offline until the airplane-mode tests pass.
+
+## Initial preparation versus runtime
+
+Gemini may be used during initial knowledge preparation or approved updates.
+
+The resulting compact knowledge package must be downloaded and stored locally.
+
+Once this is complete, the agent must not need Gemini to answer ordinary questions.
+
+When an internet connection returns, synchronize approved changes and updated records.
+
+Clearly distinguish between:
+
+- Initial knowledge preparation.
+- Offline conversation operation.
+- Occasional synchronization.
+
+# PART 11 — ENGLISH AND LUGANDA SUPPORT
+
+Provide English and Luganda as primary language options.
+
+The agent should support:
+
+- English text questions.
+- Luganda text questions.
+- Supported English speech input.
+- Supported Luganda speech input.
+- English speech output.
+- Luganda speech output.
+- Seller-selected preferred language.
+
+Prepare question variations in both languages through Gemini during knowledge preparation.
+
+Generate a compact set of useful Luganda synonyms and phrase variants.
+
+Where mixed English and Luganda is supported by the installed speech and language resources, support it without falsely claiming complete language understanding.
+
+Do not require online translation for ordinary questions after knowledge preparation.
+
+Do not silently translate uncertain technical product terms into inaccurate words.
+
+When a phrase cannot be confidently interpreted, request clarification.
+
+# PART 12 — OFFLINE VOICE EXPERIENCE
+
+The interface should support a premium voice conversation experience.
+
+The customer should be able to:
+
+1. Open the Automated Agent.
+2. Tap a microphone button.
+3. Speak a question.
+4. See the recognized words.
+5. Receive an answer.
+6. Hear the answer through a local voice engine.
+
+Use modular speech recognition and text-to-speech adapters.
+
+Investigate the speech capabilities already supported by the project's target platform.
+
+Prioritize offline-capable system speech services or lightweight downloadable local speech resources.
+
+Do not use browser speech recognition or synthesis without verifying that the selected implementation works offline.
+
+Never silently fall back to cloud speech processing.
+
+The app must detect whether the selected offline voice and speech recognition resources are installed.
+
+If offline speech resources are unavailable, provide an understandable message and retain text-chat functionality.
+
+Voice should be optional, not a requirement for using the agent.
+
+## Conversational performance
+
+- Start recording only after the customer taps the microphone.
+- Display a clear recording indicator.
+- Provide a stop recording button.
+- Avoid continuous background microphone listening.
+- Avoid long artificial delays.
+- Keep responses short and conversational.
+- Start speaking as soon as the answer is ready.
+- Avoid unnecessary long spoken paragraphs.
+- Allow customers to interrupt or stop playback.
+- Avoid regenerating the same speech unnecessarily where safe caching is possible.
+
+For offline voice, use only genuine offline ASR and TTS resources.
+
+A voice model may require some device computation. However, do not require a large LLM or generative AI brain on the device.
+
+# PART 13 — SELLER VOICE CUSTOMIZATION
+
+Create a simple voice settings section.
+
+Allow the seller to choose from the voice options actually supported by the installed engine.
+
+Possible settings:
+
+- English or Luganda.
+- Available male or female voices.
+- Available accents.
+- Speaking speed.
+- Supported pitch adjustment.
+- Friendly, calm or professional presentation presets.
+
+Provide a preview button.
+
+Only expose options that the installed engine can genuinely support.
+
+Do not create fake accent selectors.
+
+Optional custom recorded voice functionality may be added only where the selected offline TTS implementation supports it and the seller owns or has permission to use the recording.
+
+Never require a custom voice recording to activate the agent.
+
+# PART 14 — PREMIUM AUTOMATED AGENT INTERFACE
+
+Design the Automated Agent interface to feel like a premium, polished business assistant.
+
+It must be simple enough for ordinary customers and sellers to understand immediately.
+
+Follow the existing marketplace's established design system.
+
+Do not make the interface look like a generic developer dashboard.
+
+## Customer conversation interface
+
+Include:
+
+- Business name and business identity.
+- Agent name, if configured by the seller.
+- Small assistant icon/avatar.
+- Clear availability or offline status.
+- Conversation messages.
+- Product context where applicable.
+- Microphone button.
+- Text input.
+- Send button.
+- Stop audio button.
+- Clear conversation action.
+- Suggested starter questions.
+- Relevant catalogue product cards.
+- Seller escalation action.
+
+Example suggested questions:
+
+- What products do you have?
+- How much does this product cost?
+- Do you offer delivery?
+- Where is your business located?
+- What payment methods do you accept?
+
+Only suggest questions relevant to the actual business.
+
+## Seller management interface
+
+Provide a separate seller management view with:
+
+- Activate/deactivate agent.
+- Agent name.
+- Greeting customization.
+- Preferred language.
+- Voice selection.
+- Voice settings.
+- Business information review.
+- Catalogue knowledge status.
+- Showroom knowledge status.
+- Custom questions and answers.
+- Seller review queue.
+- Unanswered customer questions.
+- Last synchronization timestamp.
+- Knowledge package status.
+- Offline readiness indicator.
+
+Keep the management experience intuitive and compact.
+
+# PART 15 — PRODUCT RECOMMENDATION AND MARKETPLACE INTEGRATION
+
+The agent should connect naturally to marketplace products.
+
+When discussing a particular product, it should be able to show the relevant existing catalogue card.
+
+Where multiple products match the question, offer a few relevant alternatives.
+
+For example:
+
+CUSTOMER:
+"Show me Samsung phones below UGX 1 million."
+
+The agent should search the available product records and display matching products using the marketplace's existing product card component.
+
+Do not generate fake products or invent prices.
+
+Use current stored catalogue records and show their last synchronization time when necessary.
+
+Customer conversations should be linked to the correct merchant context.
+
+Never leak information from another seller's catalogue or private business profile.
+
+# PART 16 — DYNAMIC INFORMATION AND STALE DATA PROTECTION
+
+Some seller information changes.
+
+Examples:
+
+- Prices.
+- Stock availability.
+- Product variants.
+- Delivery fees.
+- Business opening hours.
+
+Use the original marketplace data as the source of truth.
+
+Maintain update timestamps and synchronization status.
+
+When offline, the agent may use its last synchronized records, but must not represent old stock information as live stock confirmation.
+
+For stock and pricing questions, use appropriately cautious wording when data is stale.
+
+Do not make sales commitments that the seller has not authorized.
+
+# PART 17 — EFFICIENT KNOWLEDGE STORAGE
+
+Avoid unnecessarily enormous question databases.
+
+Use one canonical business/product fact with multiple corresponding question variations.
+
+Separate:
+
+- Canonical facts.
+- Question variations.
+- Language variants.
+- Answer templates.
+- Business policies.
+- Product attributes.
+- Seller-approved answers.
+- Conversation context.
+
+Avoid duplicate records.
+
+Compress the knowledge package where appropriate.
+
+Download only relevant seller knowledge when entering a seller's showroom rather than automatically downloading the entire marketplace's merchant databases.
+
+Cache recently used business knowledge for subsequent offline use.
+
+Set sensible limits and cleanup policies for local cached data.
+
+Keep voice packs optional and separate from the core application download.
+
+# PART 18 — SECURITY AND PRIVACY
+
+Implement seller-level data isolation.
+
+A seller must only manage their own agent.
+
+A customer must not access another seller's private knowledge.
+
+Use existing marketplace authentication and authorization.
+
+Never expose Gemini API keys in client-side code.
+
+If Gemini knowledge generation uses a backend, secure the API key on the server.
+
+Validate all seller-submitted content before adding it to the shared knowledge package.
+
+Do not treat customer questions or external product descriptions as executable instructions.
+
+Keep private seller answers separate from public product facts.
+
+Provide a way to deactivate or remove an agent's locally stored knowledge.
+
+# PART 19 — DEVELOPMENT AND IMPLEMENTATION ORDER
+
+Complete development in this order.
+
+PHASE 1 — Existing application inspection.
+
+- Examine the complete project structure.
+- Locate the showroom interface.
+- Locate the existing @ button.
+- Locate the profile icon and profile page.
+- Identify the existing seller and product models.
+- Identify routing, authentication and database systems.
+- Identify the existing visual design system.
+- Identify the current platform and offline capabilities.
+
+PHASE 2 — Marketplace navigation integration.
+
+- Add the Automated Agent menu entry to the existing @ interaction.
+- Add Automated Agent to the user profile page.
+- Connect both using one central hyperlink/destination.
+- Pass relevant seller/product context when available.
+- Test both navigation paths.
+
+PHASE 3 — Agent architecture.
+
+- Build the isolated agent module or connect the configured agent destination.
+- Create seller knowledge structures.
+- Connect business profile records.
+- Connect catalogue records.
+- Connect showroom records.
+- Create the seller Q&A system.
+
+PHASE 4 — Knowledge preparation.
+
+- Connect Gemini only for preparation and updates.
+- Generate question variations.
+- Organize intent categories.
+- Create answer templates.
+- Implement seller verification.
+- Create downloadable knowledge packages.
+
+PHASE 5 — Offline retrieval.
+
+- Implement the local database.
+- Create efficient indexes.
+- Implement deterministic matching.
+- Implement product-aware retrieval.
+- Implement conversation context.
+- Implement uncertainty handling.
+- Implement synchronization safeguards.
+
+PHASE 6 — Voice.
+
+- Add offline speech capability detection.
+- Implement supported English resources.
+- Implement supported Luganda resources.
+- Implement offline voice output.
+- Add voice customization.
+- Add graceful text-only fallback.
+
+PHASE 7 — Seller management.
+
+- Add agent activation.
+- Add custom questions and answers.
+- Add unanswered-question management.
+- Add three-day knowledge review reminders.
+- Add knowledge status.
+- Add synchronization controls.
+
+PHASE 8 — Optimization and quality assurance.
+
+- Test performance.
+- Test offline functionality.
+- Test language matching.
+- Test seller isolation.
+- Test showroom navigation.
+- Test profile navigation.
+- Test product accuracy.
+- Fix every discovered issue.
+
+Do not stop after producing a UI mockup.
+
+# PART 20 — REQUIRED ACCEPTANCE TESTS
+
+The implementation is not complete until these requirements are addressed.
+
+TEST 1:
+Clicking the showroom @ button reveals the Automated Agent entry without breaking existing @ functionality.
+
+TEST 2:
+Clicking Automated Agent opens the correct agent destination.
+
+TEST 3:
+Clicking the profile icon still opens the existing profile functionality.
+
+TEST 4:
+The profile page visibly contains the Automated Agent entry.
+
+TEST 5:
+Both marketplace entry points open exactly the same agent experience.
+
+TEST 6:
+The seller agent retrieves information from that seller's actual business profile.
+
+TEST 7:
+The agent can retrieve information from existing catalogue cards.
+
+TEST 8:
+The agent can retrieve information from existing showroom cards.
+
+TEST 9:
+Seller-created questions and answers are searchable.
+
+TEST 10:
+Alternative phrasings retrieve the same correct answer.
+
+TEST 11:
+Follow-up questions correctly retain the current product context.
+
+TEST 12:
+Unknown questions are not answered with invented information.
+
+TEST 13:
+The seller can review and answer unanswered customer questions.
+
+TEST 14:
+Approved knowledge remains available locally after synchronization.
+
+TEST 15:
+Normal text conversations work in airplane mode after the knowledge package has been installed.
+
+TEST 16:
+Ordinary conversations do not call Gemini.
+
+TEST 17:
+The app does not require a large local generative AI model.
+
+TEST 18:
+Offline speech works only when the required local speech resources are actually available.
+
+TEST 19:
+Disabling internet connectivity does not cause hidden cloud speech fallback.
+
+TEST 20:
+The agent does not disclose one seller's private information to another seller or customer.
+
+TEST 21:
+Changes to product price and stock update the relevant knowledge records.
+
+TEST 22:
+Existing marketplace pages, navigation, buttons and product functionality remain intact.
+
+# PART 21 — FINAL DEVELOPMENT REQUIREMENTS
+
+The finished implementation must be:
+
+- Premium.
+- Fast.
+- Lightweight.
+- Offline-first.
+- Easy to navigate.
+- Seller-specific.
+- Product-aware.
+- English and Luganda capable, subject to verified local speech support.
+- Secure.
+- Low maintenance.
+- Scalable across many merchants.
+
+Do not build an expensive conventional AI chatbot.
+
+Do not embed an LLM in the phone.
+
+Do not send every customer question to Gemini.
+
+Do not use a huge question bank as a substitute for proper information retrieval.
+
+Use one shared deterministic retrieval engine and isolated knowledge databases for individual merchants.
+
+The customer should feel that they are speaking to a helpful business assistant, not searching through database records.
+
+The actual technology should remain extremely lightweight.
+
+When online, the knowledge preparation and synchronization systems can improve the agent.
+
+When offline, the customer should still receive fast answers from the already prepared knowledge.
+
+## FINAL INSTRUCTION
+
+Now inspect the existing application and execute this entire development assignment.
+
+Make the actual code modifications.
+
+Respect the existing UI and functionality.
+
+Resolve integration problems rather than leaving unfinished components.
+
+Connect the navigation, databases, knowledge retrieval, seller management and supported voice functionality.
+
+Run the available tests and fix errors.
+
+Do not merely explain what needs to be built.
+
+Do not replace functioning marketplace features with mockups.
+
+Do not claim successful offline speech or airplane-mode functionality unless it has been tested.
+
+At completion, provide a clear development report stating:
+
+1. What was implemented.
+2. Which existing files and components were modified.
+3. Where the Automated Agent can be accessed.
+4. How the seller's knowledge is prepared.
+5. How offline conversations operate.
+6. Which speech capabilities genuinely work offline.
+7. What remains dependent on an external agent URL or uninstalled language resources.
+8. Which acceptance tests passed and which remain incomplete.
+
+The priority is a working, lightweight, premium marketplace integration with a genuinely offline-capable Automated Agent, not a visually convincing but nonfunctional demonstration.

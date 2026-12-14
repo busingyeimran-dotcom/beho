@@ -1,0 +1,943 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-serif-accent: 'Cormorant Garamond', Georgia, serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    overflow: visible;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #edf2fb;
+    color: #0f172a;
+    overflow-x: clip;
+    overflow-y: visible;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  .dark body {
+    background-color: #050814;
+    color: #f8fafc;
+  }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+}
+
+.font-serif-tagline {
+  font-family: var(--font-serif-accent);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Luxury Showroom Atmospheric Backdrop — Cool Ceramic Daylight vs Deep Obsidian Night */
+.showroom-backdrop {
+  background:
+    radial-gradient(ellipse 46% 52% at 6% 18%, rgba(217, 165, 82, 0.14) 0%, rgba(161, 108, 38, 0.04) 42%, transparent 72%),
+    radial-gradient(ellipse 42% 48% at 92% 24%, rgba(79, 70, 229, 0.12) 0%, rgba(37, 99, 235, 0.05) 48%, transparent 76%),
+    radial-gradient(ellipse 65% 55% at 50% 42%, rgba(99, 102, 241, 0.08) 0%, rgba(226, 236, 252, 0.4) 55%, transparent 80%),
+    linear-gradient(180deg, #f5f8ff 0%, #edf2fc 55%, #e6edf9 100%);
+}
+
+.dark .showroom-backdrop {
+  background:
+    radial-gradient(ellipse 46% 52% at 6% 18%, rgba(217, 165, 82, 0.24) 0%, rgba(161, 108, 38, 0.08) 42%, transparent 72%),
+    radial-gradient(ellipse 42% 48% at 92% 24%, rgba(56, 98, 255, 0.28) 0%, rgba(30, 58, 138, 0.12) 48%, transparent 76%),
+    radial-gradient(ellipse 65% 55% at 50% 42%, rgba(44, 64, 158, 0.28) 0%, rgba(15, 23, 56, 0.16) 55%, transparent 80%),
+    linear-gradient(180deg, #060916 0%, #090d20 55%, #050711 100%);
+}
+
+/* Reflective showroom counter */
+.showroom-floor {
+  background:
+    radial-gradient(ellipse 75% 45% at 50% 0%, rgba(79, 107, 255, 0.1) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(241, 245, 253, 0.85) 0%, rgba(226, 234, 248, 0.96) 35%, #dfe8f7 100%);
+}
+
+.dark .showroom-floor {
+  background:
+    radial-gradient(ellipse 75% 45% at 50% 0%, rgba(79, 107, 255, 0.14) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(16, 22, 46, 0.65) 0%, rgba(7, 9, 20, 0.96) 35%, #04060e 100%);
+}
+
+/* Realistic iPhone-style brushed silver/titanium chassis */
+.phone-chassis {
+  background: linear-gradient(145deg, #e2e8f0 0%, #cbd5e1 18%, #f1f5f9 50%, #cbd5e1 85%, #94a3b8 100%);
+  box-shadow:
+    0 24px 55px -16px rgba(15, 23, 42, 0.24),
+    0 0 0 1px rgba(15, 23, 42, 0.14),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.72);
+}
+
+.dark .phone-chassis {
+  background: linear-gradient(145deg, #2b303c 0%, #11131b 18%, #07090f 50%, #1b1f2a 85%, #343b49 100%);
+  box-shadow:
+    0 28px 65px -15px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.08),
+    inset 0 1px 2px rgba(255, 255, 255, 0.24);
+}
+
+.phone-chassis-active {
+  box-shadow:
+    0 28px 65px -14px rgba(59, 130, 246, 0.3),
+    0 0 0 1.5px rgba(79, 70, 229, 0.5),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.85);
+}
+
+.dark .phone-chassis-active {
+  box-shadow:
+    0 32px 75px -12px rgba(37, 99, 235, 0.42),
+    0 0 0 1.5px rgba(99, 102, 241, 0.55),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+}
+
+.phone-screen-glass {
+  background: linear-gradient(180deg, #ffffff 0%, #f4f7fc 100%);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+
+.dark .phone-screen-glass {
+  background: linear-gradient(180deg, #0b0f1f 0%, #070a15 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* Permanently hide vertical & horizontal navigation scrollbars across ALL pages, drawers, modals, and showrooms while preserving smooth scrolling */
+html,
+body,
+#root,
+*,
+*::before,
+*::after,
+.no-scrollbar,
+html.showroom-no-scrollbar,
+body.showroom-no-scrollbar,
+.showroom-no-scrollbar,
+.showroom-no-scrollbar * {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+#root::-webkit-scrollbar,
+*::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar,
+html.showroom-no-scrollbar::-webkit-scrollbar,
+body.showroom-no-scrollbar::-webkit-scrollbar,
+.showroom-no-scrollbar::-webkit-scrollbar,
+.showroom-no-scrollbar *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+@keyframes radarTrailerSweep {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.radar-trailer-sweep {
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.16) 30%,
+    rgba(255, 255, 255, 0.72) 55%,
+    rgba(255, 255, 255, 0.16) 80%,
+    transparent 100%
+  );
+  animation: radarTrailerSweep 2.6s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+}
+
+.dark .radar-trailer-sweep {
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 30%,
+    rgba(255, 255, 255, 0.52) 55%,
+    rgba(255, 255, 255, 0.08) 80%,
+    transparent 100%
+  );
+}
+
+/* Multi-rhythm GPU-composited OptiSpace intro glows (transform + opacity only, zero blur cost) */
+@keyframes optiGlowCore {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.96;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes optiGlowMid {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(0.9) rotate(0deg);
+  }
+  45% {
+    opacity: 0.8;
+    transform: scale(1.16) rotate(90deg);
+  }
+  75% {
+    opacity: 0.48;
+    transform: scale(1.02) rotate(160deg);
+  }
+}
+
+@keyframes optiGlowOuter {
+  0%, 100% {
+    opacity: 0.16;
+    transform: scale(0.88);
+  }
+  60% {
+    opacity: 0.58;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes optiLogoFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0) scale(1.035);
+  }
+}
+
+@keyframes optiProgressFill {
+  0% {
+    transform: scaleX(0.02);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.opti-glow-core {
+  will-change: transform, opacity;
+  animation: optiGlowCore 1.15s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.opti-glow-mid {
+  will-change: transform, opacity;
+  animation: optiGlowMid 2.15s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+
+.opti-glow-outer {
+  will-change: transform, opacity;
+  animation: optiGlowOuter 3.2s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+}
+
+.opti-logo-float {
+  will-change: transform;
+  animation: optiLogoFloat 2.4s ease-in-out infinite;
+}
+
+.opti-progress-10s {
+  transform-origin: left center;
+  will-change: transform;
+  animation: optiProgressFill 10s linear forwards;
+}
+
+.mkt-progress-5s {
+  transform-origin: left center;
+  will-change: transform;
+  animation: optiProgressFill 5.2s linear forwards;
+}
+
+/* iPhone Lock-Screen-to-Home-Screen Corner Convergence Entrance (compositor-only) */
+@keyframes iosFlyIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--ios-x, 0px), var(--ios-y, 0px), 0) scale(var(--ios-s, 0.86));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ios-spring-hidden {
+  opacity: 0;
+  transform: translate3d(var(--ios-x, 0px), var(--ios-y, 0px), 0) scale(var(--ios-s, 0.86));
+  pointer-events: none;
+}
+
+.ios-spring-enter {
+  will-change: transform, opacity;
+  animation: iosFlyIn 620ms cubic-bezier(0.22, 1, 0.36, 1) var(--ios-d, 0ms) both;
+}
+
+/* Integrated Marketplace utility styles — Warm Ivory & Champagne Brass (Light) vs Obsidian & Gold (Dark) */
+.pb-safe {
+  padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+
+.glow-gold-panel {
+  border: 1px solid rgba(180, 134, 42, 0.28);
+  box-shadow: 0 12px 32px -12px rgba(28, 25, 23, 0.14), 0 1px 0 rgba(255, 255, 255, 0.9) inset;
+}
+
+.dark .glow-gold-panel {
+  border: 1px solid rgba(234, 179, 8, 0.32);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.glow-vehicle-card {
+  background: #ffffff;
+  border: 1px solid rgba(180, 134, 42, 0.2);
+  box-shadow: 0 10px 26px -12px rgba(28, 25, 23, 0.12), 0 1px 2px rgba(28, 25, 23, 0.04);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.18s ease;
+  contain: layout style;
+}
+
+.glow-vehicle-card:hover {
+  border-color: rgba(180, 134, 42, 0.52);
+  box-shadow: 0 16px 34px -12px rgba(161, 98, 7, 0.2), 0 2px 6px rgba(28, 25, 23, 0.06);
+  transform: translate3d(0, -2px, 0);
+}
+
+.dark .glow-vehicle-card {
+  background: #0e111a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+.dark .glow-vehicle-card:hover {
+  border-color: rgba(234, 179, 8, 0.55);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+
+.glow-pill-gold {
+  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+  color: #78350f;
+  border: 1px solid rgba(180, 134, 42, 0.55);
+}
+
+.dark .glow-pill-gold {
+  background: #231b0e;
+  color: #facc15;
+  border: 1px solid #eab308;
+}
+
+.gold-gradient-btn {
+  background: linear-gradient(135deg, #fcd34d 0%, #eab308 50%, #ca8a04 100%);
+  color: #120e05;
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), filter 0.14s ease;
+}
+
+.gold-gradient-btn:hover {
+  background: linear-gradient(135deg, #fde047 0%, #facc15 50%, #d97706 100%);
+}
+
+.gold-gradient-btn:active {
+  transform: scale(0.97);
+}
+
+@keyframes luxuryAudioPulse {
+  0%, 100% {
+    transform: scaleY(0.3);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.luxury-wave-1,
+.luxury-wave-2,
+.luxury-wave-3,
+.luxury-wave-4,
+.luxury-wave-5 {
+  height: 14px;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.luxury-wave-1 {
+  animation: luxuryAudioPulse 0.95s ease-in-out infinite;
+}
+
+.luxury-wave-2 {
+  animation: luxuryAudioPulse 1.15s ease-in-out infinite 0.15s;
+}
+
+.luxury-wave-3 {
+  animation: luxuryAudioPulse 0.8s ease-in-out infinite 0.3s;
+}
+
+.luxury-wave-4 {
+  animation: luxuryAudioPulse 1.3s ease-in-out infinite 0.2s;
+}
+
+.luxury-wave-5 {
+  animation: luxuryAudioPulse 1.05s ease-in-out infinite 0.4s;
+}
+
+.luxury-surface {
+  background: linear-gradient(165deg, #ffffff 0%, #faf7f0 100%);
+  contain: layout style;
+}
+
+.dark .luxury-surface {
+  background: linear-gradient(165deg, rgba(16, 21, 35, 0.96) 0%, rgba(9, 12, 20, 0.98) 100%);
+}
+
+.luxury-surface-gold {
+  background: linear-gradient(165deg, #fffdf7 0%, #f6efe0 100%);
+  contain: layout style;
+}
+
+.dark .luxury-surface-gold {
+  background: linear-gradient(165deg, rgba(28, 22, 12, 0.96) 0%, rgba(12, 14, 22, 0.98) 100%);
+}
+
+/* Studio Gallery Showcase Frames for Dark-Balanced Product Photography in Light Mode */
+.opti-media-stage {
+  background: linear-gradient(180deg, #16203a 0%, #0d1326 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 16px -6px rgba(15, 23, 42, 0.22);
+}
+
+.dark .opti-media-stage {
+  background: #0a1024;
+  box-shadow: none;
+}
+
+.mkt-media-stage {
+  background: linear-gradient(180deg, #1b1815 0%, #100e0c 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 20px -10px rgba(28, 25, 23, 0.24);
+}
+
+.dark .mkt-media-stage {
+  background: #080a10;
+  box-shadow: none;
+}
+
+/* Gentle optical luminance lift for dark-studio photos on bright light cards (preserves true product appearance) */
+.opti-dark-card-img,
+.mkt-dark-card-img {
+  filter: brightness(1.07) contrast(1.03) saturate(1.04);
+}
+
+.dark .opti-dark-card-img,
+.dark .mkt-dark-card-img {
+  filter: none;
+}
+
+/* Smooth Left-Color-Balanced Blend Scrim Leaving Right Slides Crystal-Clear */
+.rukora-hero-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(26, 20, 14, 0.92) 0%,
+    rgba(30, 23, 16, 0.72) 28%,
+    rgba(30, 23, 16, 0.32) 45%,
+    rgba(30, 23, 16, 0.0) 60%,
+    rgba(30, 23, 16, 0.0) 100%
+  );
+}
+
+.dark .rukora-hero-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(7, 9, 14, 0.94) 0%,
+    rgba(10, 13, 20, 0.74) 28%,
+    rgba(10, 13, 20, 0.34) 45%,
+    rgba(10, 13, 20, 0.0) 60%,
+    rgba(10, 13, 20, 0.0) 100%
+  );
+}
+
+/* Reference-Style Glowing Marketplace Search Capsule (Zero-Heat Static Ambient Glow — No 60fps Box-Shadow Repaints) */
+.rukora-search-glow {
+  box-shadow:
+    0 0 0 1px rgba(217, 155, 42, 0.52),
+    0 0 22px rgba(234, 179, 8, 0.3),
+    0 8px 24px -10px rgba(28, 20, 8, 0.24);
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+
+.dark .rukora-search-glow {
+  box-shadow:
+    0 0 0 1px rgba(245, 208, 128, 0.38),
+    0 0 24px rgba(234, 179, 8, 0.26),
+    inset 0 1px 0 rgba(255, 244, 214, 0.16);
+}
+
+.rukora-search-glow:focus-within {
+  box-shadow:
+    0 0 0 2px rgba(245, 190, 56, 0.85),
+    0 0 30px rgba(234, 179, 8, 0.44),
+    inset 0 1px 0 rgba(255, 250, 235, 0.24);
+}
+
+@keyframes rukoraPlaceholderFade {
+  0% {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  12%, 86% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+.rukora-placeholder-cycle {
+  animation: rukoraPlaceholderFade 3.4s ease-in-out both;
+}
+
+/* Offscreen layout/paint skipping for large product grids (dramatically cuts mobile heat & memory) */
+.mkt-card-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: 210px 265px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ============================================================================
+ * iPhone Frosted Dark-Grey Titanium Theme (Apple Translucent Blurred Luxury UI)
+ * Scoped strictly to the 3D Showroom experience (.showroom-iphone-theme).
+ * Replaces pitch black with silky, softly blurred Apple Space-Grey / Smoke-Grey
+ * frosted glass materials while keeping photography & 3D WebGL canvases vivid.
+ * ============================================================================ */
+.showroom-iphone-theme {
+  background-color: #1c1c20 !important;
+  background-image:
+    radial-gradient(ellipse 90% 50% at 22% 8%, rgba(128, 128, 138, 0.24) 0%, rgba(56, 56, 62, 0.12) 48%, transparent 78%),
+    radial-gradient(ellipse 80% 55% at 84% 38%, rgba(112, 112, 122, 0.18) 0%, rgba(44, 44, 50, 0.1) 50%, transparent 80%),
+    linear-gradient(180deg, #25252a 0%, #1d1d21 48%, #18181c 100%) !important;
+  color: #f5f5f7 !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Primary full-page canvases & subpage overlays -> Soft Blurred Dark Space-Grey */
+.showroom-iphone-theme [class*="bg-[#040816]"],
+.showroom-iphone-theme [class*="bg-[#050608]"],
+.showroom-iphone-theme [class*="bg-[#06070a]"],
+.showroom-iphone-theme [class*="bg-[#050a1c]"],
+.showroom-iphone-theme [class*="bg-[#07080b]"],
+.showroom-iphone-theme [class*="bg-[#08090d]"],
+.showroom-iphone-theme [class*="bg-[#040507]"] {
+  background-color: rgba(31, 31, 36, 0.84) !important;
+  backdrop-filter: blur(30px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(130%) !important;
+}
+
+/* Sticky headers, nav bars, and footers -> Translucent iOS Blurred Dark-Grey Glass */
+.showroom-iphone-theme header,
+.showroom-iphone-theme nav,
+.showroom-iphone-theme footer {
+  background-color: rgba(38, 38, 44, 0.62) !important;
+  backdrop-filter: blur(28px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(145%) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Elevated panels, cards, inputs & modals -> Smoked Frosted Dark-Grey Glass */
+.showroom-iphone-theme [class*="bg-[#0a0b0e]"],
+.showroom-iphone-theme [class*="bg-[#0a0b0f]"],
+.showroom-iphone-theme [class*="bg-[#0a0b10]"],
+.showroom-iphone-theme [class*="bg-[#0b0c10]"],
+.showroom-iphone-theme [class*="bg-[#0b0d14]"],
+.showroom-iphone-theme [class*="bg-[#0b1533]"],
+.showroom-iphone-theme [class*="bg-[#0c0d11]"],
+.showroom-iphone-theme [class*="bg-[#0c0e14]"],
+.showroom-iphone-theme [class*="bg-[#0e1015]"],
+.showroom-iphone-theme [class*="bg-[#0e1017]"],
+.showroom-iphone-theme [class*="bg-[#0e1b40]"],
+.showroom-iphone-theme [class*="bg-[#101219]"],
+.showroom-iphone-theme [class*="bg-[#102152]"],
+.showroom-iphone-theme [class*="bg-[#111216]"],
+.showroom-iphone-theme [class*="bg-[#12100b]"],
+.showroom-iphone-theme [class*="bg-[#12100c]"],
+.showroom-iphone-theme [class*="bg-[#12141b]"],
+.showroom-iphone-theme [class*="bg-[#12141c]"],
+.showroom-iphone-theme [class*="bg-[#13110b]"],
+.showroom-iphone-theme [class*="bg-[#14120d]"],
+.showroom-iphone-theme [class*="bg-[#15120c]"],
+.showroom-iphone-theme [class*="bg-[#16120a]"],
+.showroom-iphone-theme [class*="bg-[#17130b]"],
+.showroom-iphone-theme [class*="bg-[#1a150b]"],
+.showroom-iphone-theme [class*="bg-[#211b0f]"] {
+  background-color: rgba(46, 46, 52, 0.62) !important;
+  backdrop-filter: blur(26px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(135%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 32px -12px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* Neutralize colored surface gradients -> Translucent Frosted Dark-Grey Titanium Sheets */
+.showroom-iphone-theme [class*="from-[#0c183b]"],
+.showroom-iphone-theme [class*="from-[#0f0d0a]"],
+.showroom-iphone-theme [class*="from-[#18140c]"],
+.showroom-iphone-theme [class*="from-[#1e180d]"],
+.showroom-iphone-theme [class*="from-[#1e1a12]"],
+.showroom-iphone-theme [class*="from-[#231d11]"],
+.showroom-iphone-theme [class*="from-[#0d193d]"],
+.showroom-iphone-theme [class*="from-[#0a1535]"],
+.showroom-iphone-theme [class*="from-[#0b1637]"] {
+  background-image: linear-gradient(
+    180deg,
+    rgba(66, 66, 74, 0.66) 0%,
+    rgba(46, 46, 52, 0.72) 54%,
+    rgba(36, 36, 42, 0.78) 100%
+  ) !important;
+  backdrop-filter: blur(28px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 16px 36px -14px rgba(0, 0, 0, 0.48) !important;
+}
+
+/* Soften pure-black floating pills inside images into Apple smoked frosted grey */
+.showroom-iphone-theme [class*="bg-black/"] {
+  background-color: rgba(42, 42, 48, 0.56) !important;
+  backdrop-filter: blur(18px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(130%) !important;
+}
+
+/* Primary Action Pills & CTAs -> Brushed Frosted Platinum / Titanium Silver */
+.showroom-iphone-theme [class*="from-[#f6d97e]"],
+.showroom-iphone-theme [class*="from-[#f4d476]"],
+.showroom-iphone-theme [class*="from-[#4f46e5]"],
+.showroom-iphone-theme [class*="from-sky-500"],
+.showroom-iphone-theme [class*="from-blue-600"],
+.showroom-iphone-theme [class*="bg-[#f2cf72]"]:not([aria-hidden="true"]),
+.showroom-iphone-theme [class*="bg-sky-500"]:not([aria-hidden="true"]),
+.showroom-iphone-theme [class*="bg-blue-600"]:not([aria-hidden="true"]),
+.showroom-iphone-theme [class*="bg-indigo-600"]:not([aria-hidden="true"]) {
+  background-image: linear-gradient(180deg, #f2f2f7 0%, #d4d4dc 100%) !important;
+  background-color: #e5e5ea !important;
+  color: #141417 !important;
+  border-color: rgba(255, 255, 255, 0.52) !important;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+/* Colored badge pills on cards -> Smoked Frosted Dark-Grey Glass */
+.showroom-iphone-theme [class*="bg-[#3b378f]"],
+.showroom-iphone-theme [class*="bg-[#0f5298]"],
+.showroom-iphone-theme [class*="bg-[#146545]"],
+.showroom-iphone-theme [class*="bg-[#5a2f82]"],
+.showroom-iphone-theme [class*="bg-[#174775]"],
+.showroom-iphone-theme [class*="bg-[#864b15]"],
+.showroom-iphone-theme [class*="bg-[#6b5318]"],
+.showroom-iphone-theme [class*="bg-[#0d586e]"],
+.showroom-iphone-theme [class*="bg-[#7d2444]"],
+.showroom-iphone-theme [class*="bg-[#105b57]"],
+.showroom-iphone-theme [class*="bg-sky-500/"],
+.showroom-iphone-theme [class*="bg-indigo-500/"],
+.showroom-iphone-theme [class*="bg-emerald-500/"],
+.showroom-iphone-theme [class*="bg-amber-500/"],
+.showroom-iphone-theme [class*="bg-[#f2cf72]/"] {
+  background-color: rgba(54, 54, 62, 0.66) !important;
+  backdrop-filter: blur(18px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(135%) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+  color: #f5f5f7 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 4px 14px rgba(0, 0, 0, 0.34) !important;
+}
+
+/* Accent text colors (Gold / Sky / Indigo / Emerald / Amber -> Soft Platinum Silver) */
+.showroom-iphone-theme [class*="text-[#f2cf72]"],
+.showroom-iphone-theme [class*="text-[#e8c067]"],
+.showroom-iphone-theme [class*="text-[#f7d97e]"],
+.showroom-iphone-theme [class*="text-[#fdf3d1]"],
+.showroom-iphone-theme [class*="text-sky-"],
+.showroom-iphone-theme [class*="text-indigo-"],
+.showroom-iphone-theme [class*="text-blue-"],
+.showroom-iphone-theme [class*="text-amber-"],
+.showroom-iphone-theme [class*="text-emerald-"],
+.showroom-iphone-theme [class*="text-cyan-"] {
+  color: #e4e4ec !important;
+}
+
+.showroom-iphone-theme [class*="fill-[#f2cf72]"],
+.showroom-iphone-theme [class*="fill-[#e8c067]"] {
+  fill: #ececf2 !important;
+}
+
+/* Colored borders & rings -> Soft Specular Glass Hairlines */
+.showroom-iphone-theme [class*="border-[#f2cf72]"],
+.showroom-iphone-theme [class*="border-[#e8c067]"],
+.showroom-iphone-theme [class*="border-[#f7d97e]"],
+.showroom-iphone-theme [class*="border-sky-"],
+.showroom-iphone-theme [class*="border-indigo-"],
+.showroom-iphone-theme [class*="border-blue-"],
+.showroom-iphone-theme [class*="border-amber-"],
+.showroom-iphone-theme [class*="border-emerald-"] {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+
+.showroom-iphone-theme [class*="ring-[#f2cf72]"],
+.showroom-iphone-theme [class*="ring-sky-"],
+.showroom-iphone-theme [class*="ring-indigo-"] {
+  --tw-ring-color: rgba(255, 255, 255, 0.4) !important;
+}
+
+/* Subtle silver rim highlights on decorative indicator bars & dots */
+.showroom-iphone-theme span[aria-hidden="true"][class*="bg-[#f7d97e]"],
+.showroom-iphone-theme button[class*="bg-[#f2cf72]"][aria-label*="hero slide"],
+.showroom-iphone-theme span[class*="bg-[#f2cf72]"][class*="rounded-full"] {
+  background-color: #f2f2f7 !important;
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.5) !important;
+}
+
+/* Colored glow shadows -> Clean Frosted Apple Elevation */
+.showroom-iphone-theme [class*="rgba(242,207,114"],
+.showroom-iphone-theme [class*="rgba(232,192,103"],
+.showroom-iphone-theme [class*="rgba(37,99,235"],
+.showroom-iphone-theme [class*="rgba(79,70,229"] {
+  box-shadow:
+    0 12px 30px -8px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 0 1px rgba(255, 255, 255, 0.16) !important;
+}
+
+/* Live 3D studio backdrop in iPhone Theme -> Blurred Frosted Space-Grey */
+.showroom-iphone-theme .showroom-backdrop {
+  background:
+    radial-gradient(ellipse 75% 48% at 30% 10%, rgba(145, 145, 158, 0.22) 0%, rgba(56, 56, 64, 0.14) 48%, transparent 78%),
+    radial-gradient(ellipse 70% 50% at 80% 40%, rgba(120, 120, 132, 0.16) 0%, transparent 75%),
+    linear-gradient(180deg, #27272d 0%, #1e1e23 55%, #18181c 100%) !important;
+}
+
+.showroom-iphone-theme .showroom-floor {
+  background:
+    radial-gradient(ellipse 75% 45% at 50% 0%, rgba(255, 255, 255, 0.12) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(58, 58, 66, 0.65) 0%, rgba(34, 34, 40, 0.92) 38%, #1c1c20 100%) !important;
+}
+
+/* Subpage ambient radial aura -> Soft Diffused Frosted Grey Mist */
+.showroom-iphone-theme .showroom-ambient-aura {
+  background:
+    radial-gradient(ellipse 85% 42% at 24% 4%, rgba(155, 155, 168, 0.22) 0%, rgba(72, 72, 82, 0.12) 48%, rgba(28, 28, 32, 0) 78%),
+    radial-gradient(ellipse 75% 46% at 82% 28%, rgba(130, 130, 144, 0.16) 0%, rgba(54, 54, 62, 0.08) 50%, rgba(28, 28, 32, 0) 78%) !important;
+}
+
+/* Preserve natural, vibrant full-color photography & WebGL 3D canvases */
+.showroom-iphone-theme img,
+.showroom-iphone-theme canvas {
+  filter: none;
+}
+
+/* ========================================================================= */
+/* CINEMATIC ROOM CAMERA MOTION REELS (Hotels, Resorts & Real Estate Hero)   */
+/* Smooth 60fps GPU-accelerated dolly, crane, pan & focal concentration      */
+/* ========================================================================= */
+@keyframes luxury-cam-motion-0 {
+  0% {
+    transform: scale(1.13) translate3d(-3.8%, 1.2%, 0);
+  }
+  50% {
+    transform: scale(1.22) translate3d(1.6%, -1.4%, 0);
+  }
+  100% {
+    transform: scale(1.27) translate3d(4.4%, -0.6%, 0);
+  }
+}
+
+@keyframes luxury-cam-motion-1 {
+  0% {
+    transform: scale(1.24) translate3d(4.2%, 3.6%, 0);
+  }
+  50% {
+    transform: scale(1.17) translate3d(0%, 0.4%, 0);
+  }
+  100% {
+    transform: scale(1.13) translate3d(-4.2%, -3.2%, 0);
+  }
+}
+
+@keyframes luxury-cam-motion-2 {
+  0% {
+    transform: scale(1.11) translate3d(-2.2%, 2.4%, 0);
+  }
+  50% {
+    transform: scale(1.21) translate3d(0.8%, -0.5%, 0);
+  }
+  100% {
+    transform: scale(1.29) translate3d(2.6%, -2.4%, 0);
+  }
+}
+
+@keyframes luxury-cam-motion-3 {
+  0% {
+    transform: scale(1.21) translate3d(5.2%, 0.6%, 0);
+  }
+  50% {
+    transform: scale(1.18) translate3d(0%, -1.2%, 0);
+  }
+  100% {
+    transform: scale(1.15) translate3d(-5.2%, -0.4%, 0);
+  }
+}
+
+@keyframes luxury-cam-motion-4 {
+  0% {
+    transform: scale(1.25) translate3d(-4.6%, 3.4%, 0);
+  }
+  50% {
+    transform: scale(1.19) translate3d(0.4%, 0.2%, 0);
+  }
+  100% {
+    transform: scale(1.14) translate3d(4.4%, -2.8%, 0);
+  }
+}
+
+@keyframes luxury-cam-motion-5 {
+  0% {
+    transform: scale(1.29) translate3d(-2.8%, -1.8%, 0);
+  }
+  50% {
+    transform: scale(1.20) translate3d(1.2%, 0.6%, 0);
+  }
+  100% {
+    transform: scale(1.12) translate3d(3.4%, 2.4%, 0);
+  }
+}
+
+@keyframes luxury-cam-motion-6 {
+  0% {
+    transform: scale(1.14) translate3d(3.8%, -2.6%, 0);
+  }
+  50% {
+    transform: scale(1.21) translate3d(-0.6%, 0.4%, 0);
+  }
+  100% {
+    transform: scale(1.27) translate3d(-3.4%, 2.6%, 0);
+  }
+}
+
+@keyframes luxury-cam-motion-7 {
+  0% {
+    transform: scale(1.16) translate3d(-3.2%, -2.2%, 0);
+  }
+  50% {
+    transform: scale(1.23) translate3d(0.6%, 0.8%, 0);
+  }
+  100% {
+    transform: scale(1.28) translate3d(3.8%, 1.6%, 0);
+  }
+}
+
+@keyframes luxury-clip-progress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+/* ========================================================================= */
+/* BEHO LUXURY GOLD EDGE-GLOW LOADING ANIMATIONS                             */
+/* ========================================================================= */
+@keyframes beho-edge-sweep {
+  0% {
+    stroke-dashoffset: 0;
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -100;
+    opacity: 0.72;
+  }
+}
+
+@keyframes beho-halo-breathe {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes beho-ring-orbit {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.25;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(0.96);
+    opacity: 0.25;
+  }
+}
+
+.beho-edge-sweep-outer {
+  stroke-dasharray: 26 74;
+  animation: beho-edge-sweep 2.1s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.beho-edge-sweep-inner {
+  stroke-dasharray: 28 72;
+  animation: beho-edge-sweep 2.1s cubic-bezier(0.4, 0, 0.2, 1) -0.7s infinite;
+}
+
+.beho-halo-breathe {
+  animation: beho-halo-breathe 2.4s ease-in-out infinite;
+}
+
+.beho-ring-orbit {
+  animation: beho-ring-orbit 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beho-edge-sweep-outer,
+  .beho-edge-sweep-inner,
+  .beho-halo-breathe,
+  .beho-ring-orbit {
+    animation: none;
+  }
+}
+
+
+

@@ -1,0 +1,17 @@
+{
+  "name": "beho",
+  "short_name": "beho",
+  "description": "The only app every business needs — Shop, explore interactive 3D showrooms, and connect with verified flagship brands.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#050608",
+  "theme_color": "#050608",
+  "icons": [
+    {
+      "src": "/assets/aistudio/Gemini_Generated_Image_kdrpr7kdrpr7kdrp__1__b2d2058d.jpeg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
