@@ -83,6 +83,8 @@ interface ShowroomHubPageProps {
   onOpenReferenceSellerProfile?: () => void;
   onOpenAutomatedAgent?: (context: AgentNavigationContext) => void;
   onOpenChat?: (sellerName: string, productId?: string) => void;
+  activeShowroomId?: string | null;
+  onSelectPublicShowroom?: (showroomId: string | null) => void;
 }
 
 export const ShowroomHubPage: React.FC<ShowroomHubPageProps> = ({
@@ -92,6 +94,8 @@ export const ShowroomHubPage: React.FC<ShowroomHubPageProps> = ({
   onOpenReferenceSellerProfile,
   onOpenAutomatedAgent,
   onOpenChat,
+  activeShowroomId,
+  onSelectPublicShowroom,
 }) => {
   const marketplaceUser = useMemo(() => readMarketplaceProfile(), []);
 
@@ -982,6 +986,8 @@ export const ShowroomHubPage: React.FC<ShowroomHubPageProps> = ({
             onSaveToFollowing={handleSaveForYouToFollowing}
             onOpenChat={onOpenChat}
             onOpenReferenceShowroom={onOpenReferenceShowroom}
+            activeShowroomId={activeShowroomId}
+            onSelectPublicShowroom={onSelectPublicShowroom}
           />
         </main>
       ) : (

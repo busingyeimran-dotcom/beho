@@ -95,6 +95,8 @@ interface ForYouLuxuryShowroomsPageProps {
   onSaveToFollowing: (item: LuxuryForYouShowroom) => void;
   onOpenChat?: (sellerName: string, productId?: string) => void;
   onOpenReferenceShowroom?: () => void;
+  activeShowroomId?: string | null;
+  onSelectPublicShowroom?: (showroomId: string | null) => void;
 }
 
 const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
@@ -237,6 +239,8 @@ export const ForYouLuxuryShowroomsPage: React.FC<ForYouLuxuryShowroomsPageProps>
   onSaveToFollowing,
   onOpenChat,
   onOpenReferenceShowroom,
+  activeShowroomId,
+  onSelectPublicShowroom,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<LuxuryShowroomCategory>('All');
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>('all');
@@ -652,9 +656,14 @@ export const ForYouLuxuryShowroomsPage: React.FC<ForYouLuxuryShowroomsPageProps>
   const currentSlide = HERO_SHOWCASE_SLIDES[heroIndex % HERO_SHOWCASE_SLIDES.length];
   const visibleCategories = TOP_CATEGORY_TILES;
 
-  const handleOpenShowroom = (item: LuxuryForYouShowroom) => {
+  const openShowroomView = (item: LuxuryForYouShowroom, syncUrl: boolean) => {
+    const isPublicStaticShowroom = LUXURY_FOR_YOU_SHOWROOMS.some((s) => s.id === item.id);
     const propertyDomain = resolvePropertyDetailDomain(item);
     if (propertyDomain) {
+      if (syncUrl && isPublicStaticShowroom) {
+        onSelectPublicShowroom?.(item.id);
+      }
+      setInspectingItem(null);
       setPropertyDetailView({ item, domain: propertyDomain });
       return;
     }
@@ -662,6 +671,10 @@ export const ForYouLuxuryShowroomsPage: React.FC<ForYouLuxuryShowroomsPageProps>
       onOpenLive3D(item.linkedProductId);
       return;
     }
+    if (syncUrl && isPublicStaticShowroom) {
+      onSelectPublicShowroom?.(item.id);
+    }
+    setPropertyDetailView(null);
     setInspectingItem(item);
     setActiveAngleIdx(0);
     setPanX((item.gallery[0]?.panOffset ?? 0) * 35);
@@ -671,6 +684,25 @@ export const ForYouLuxuryShowroomsPage: React.FC<ForYouLuxuryShowroomsPageProps>
     setIsInspectorPlaying(true);
     setIsFull3DExplorerOpen(false);
   };
+
+  const handleOpenShowroom = (item: LuxuryForYouShowroom) => {
+    openShowroomView(item, true);
+  };
+
+  // Sync deep URL /showroom/:id (and browser Back/Forward) with open curated showroom view
+  useEffect(() => {
+    if (!activeShowroomId) {
+      setPropertyDetailView(null);
+      setInspectingItem(null);
+      setIsFull3DExplorerOpen(false);
+      return;
+    }
+    const target = LUXURY_FOR_YOU_SHOWROOMS.find((s) => s.id === activeShowroomId);
+    if (target) {
+      openShowroomView(target, false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeShowroomId]);
 
   const handleHeroStartExploring = () => {
     const target = allShowrooms.find((s) => s.id === currentSlide.targetShowroomId);
@@ -1457,6 +1489,7 @@ export const ForYouLuxuryShowroomsPage: React.FC<ForYouLuxuryShowroomsPageProps>
                     onClick={() => {
                       setIsFull3DExplorerOpen(false);
                       setInspectingItem(null);
+                      onSelectPublicShowroom?.(null);
                     }}
                     aria-label="Back to showrooms"
                     className="w-9 h-9 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.12] flex items-center justify-center text-white active:scale-95 transition-all cursor-pointer shrink-0"
@@ -2024,7 +2057,10 @@ export const ForYouLuxuryShowroomsPage: React.FC<ForYouLuxuryShowroomsPageProps>
           item={propertyDetailView.item}
           domain={propertyDetailView.domain}
           isSaved={isSavedInFollowing(propertyDetailView.item)}
-          onClose={() => setPropertyDetailView(null)}
+          onClose={() => {
+            setPropertyDetailView(null);
+            onSelectPublicShowroom?.(null);
+          }}
           onSaveToFollowing={onSaveToFollowing}
           onOpenChat={onOpenChat}
         />

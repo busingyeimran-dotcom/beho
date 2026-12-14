@@ -16,12 +16,29 @@ import {
   getUnifiedMarketplaceCatalog,
   searchMarketplaceLocally,
 } from './data/searchCatalog';
-import { resolveAutomotiveVehicleId } from './data/productDetailCatalog';
+import {
+  getSectorProductDetailById,
+  resolveAutomotiveVehicleId,
+} from './data/productDetailCatalog';
+import { getVehicleById } from './data/automotiveData';
 import { useUserListingsVersion } from './data/userListingsStore';
 import type { SellerProfilePayload } from './components/SellerProfilePage';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { useAppTheme } from '../utils/theme';
 import { BehoPageLoader } from '../components/BehoBrand';
+import {
+  applyClientSeoMeta,
+  BEHO_ROUTE_CHANGE_EVENT,
+  DEFAULT_HOME_META,
+  isPrivateHash,
+  isUserLocalListingId,
+  navigateToPath,
+  normalizePublicProductId,
+  parsePublicPathname,
+  resolveCategoryByName,
+  resolveInteractive3DShowroomId,
+  SITE_ORIGIN,
+} from '../utils/seoRouting';
 import {
   buildInternalAgentHash,
   parseAgentHash,
@@ -127,6 +144,19 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
   const [isAddListingOpen, setIsAddListingOpen] = useState(false);
   const { theme } = useAppTheme();
   const [isShowroomHubOpen, setIsShowroomHubOpen] = useState(false);
+  const [activePublicShowroomId, setActivePublicShowroomId] = useState<string | null>(null);
+  const [activePublicShowroomMeta, setActivePublicShowroomMeta] = useState<{
+    id: string;
+    title: string;
+    category: string;
+    priceLabel: string;
+    location: string;
+    description: string;
+  } | null>(null);
+  const [notFoundRoute, setNotFoundRoute] = useState<{
+    pathname: string;
+    entityType: 'category' | 'product' | 'vehicle' | 'showroom' | 'page';
+  } | null>(null);
   const [automatedAgentContext, setAutomatedAgentContext] =
     useState<AgentNavigationContext | null>(null);
   const [activeSellerProfile, setActiveSellerProfile] = useState<SellerProfilePayload | null>(null);
@@ -145,142 +175,225 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     followUpSuggestions: [],
   });
 
-  // Hash-based routing to support stable direct URLs, page refreshes, and browser back/forward
+  // Unified native History API + legacy hash routing for clean SEO URLs,
+  // page refreshes, browser Back/Forward, and full backwards compatibility.
   useEffect(() => {
-    const handleHashSync = () => {
+    let lookupSeq = 0;
+
+    const resetOverlayViews = () => {
+      setAutomatedAgentContext(null);
+      setIsShowroomHubOpen(false);
+      setActivePublicShowroomId(null);
+      setActivePublicShowroomMeta(null);
+      setNotFoundRoute(null);
+      setIsProfileOpen(false);
+      setIsExploreOpen(false);
+      setIsAddListingOpen(false);
+      setIsMessengerOpen(false);
+      setIsMessengerInActiveThread(false);
+      setActiveSellerProfile(null);
+      setSelectedProductId(null);
+      setSelectedVehicleId(null);
+      setSelectedCategory(null);
+    };
+
+    const syncRouteFromLocation = () => {
+      lookupSeq += 1;
+      const currentSeq = lookupSeq;
       const hash = window.location.hash;
       const parsedAgent = parseAgentHash(hash);
+
+      // 1. Private & legacy hash routes (always preserved for backwards compatibility)
       if (parsedAgent) {
-        setIsShowroomHubOpen(false);
-        setIsProfileOpen(false);
-        setIsExploreOpen(false);
-        setIsAddListingOpen(false);
-        setIsMessengerOpen(false);
-        setIsMessengerInActiveThread(false);
-        setActiveSellerProfile(null);
-        setSelectedProductId(null);
-        setSelectedVehicleId(null);
+        resetOverlayViews();
         setAutomatedAgentContext(parsedAgent);
         return;
       }
-      setAutomatedAgentContext(null);
       if (hash === '#showroom-hub') {
-        setIsProfileOpen(false);
-        setIsExploreOpen(false);
-        setIsAddListingOpen(false);
-        setIsMessengerOpen(false);
-        setIsMessengerInActiveThread(false);
-        setActiveSellerProfile(null);
-        setSelectedProductId(null);
-        setSelectedVehicleId(null);
+        resetOverlayViews();
         setIsShowroomHubOpen(true);
-      } else if (hash === '#explore') {
-        setIsShowroomHubOpen(false);
-        setIsProfileOpen(false);
-        setIsAddListingOpen(false);
-        setIsMessengerOpen(false);
-        setIsMessengerInActiveThread(false);
-        setActiveSellerProfile(null);
-        setSelectedProductId(null);
-        setSelectedVehicleId(null);
+        return;
+      }
+      if (hash === '#explore') {
+        resetOverlayViews();
         setIsExploreOpen(true);
-      } else if (hash === '#sell') {
-        setIsShowroomHubOpen(false);
-        setIsProfileOpen(false);
-        setIsExploreOpen(false);
-        setIsMessengerOpen(false);
-        setIsMessengerInActiveThread(false);
-        setActiveSellerProfile(null);
-        setSelectedProductId(null);
-        setSelectedVehicleId(null);
+        return;
+      }
+      if (hash === '#sell') {
+        resetOverlayViews();
         setIsAddListingOpen(true);
-      } else if (hash === '#profile') {
-        setIsShowroomHubOpen(false);
-        setIsAddListingOpen(false);
-        setIsExploreOpen(false);
-        setIsMessengerOpen(false);
-        setIsMessengerInActiveThread(false);
-        setActiveSellerProfile(null);
-        setSelectedProductId(null);
-        setSelectedVehicleId(null);
+        return;
+      }
+      if (hash === '#profile') {
+        resetOverlayViews();
         setIsProfileOpen(true);
-      } else if (hash.startsWith('#chat/')) {
-        setIsShowroomHubOpen(false);
-        setIsProfileOpen(false);
-        setIsExploreOpen(false);
-        setIsAddListingOpen(false);
-        setActiveSellerProfile(null);
+        return;
+      }
+      if (hash.startsWith('#chat/')) {
+        resetOverlayViews();
         const parts = hash.replace('#chat/', '').split('/');
         setMessengerSellerId(parts[0] ? decodeURIComponent(parts[0]) : null);
         setMessengerVehicleId(parts[1] ? decodeURIComponent(parts[1]) : null);
         setIsMessengerOpen(true);
-      } else if (hash === '#messenger') {
-        setIsShowroomHubOpen(false);
-        setIsProfileOpen(false);
-        setIsExploreOpen(false);
-        setIsAddListingOpen(false);
-        setActiveSellerProfile(null);
+        return;
+      }
+      if (hash === '#messenger') {
+        resetOverlayViews();
         setMessengerSellerId(null);
         setMessengerVehicleId(null);
-        setIsMessengerInActiveThread(false);
         setIsMessengerOpen(true);
-      } else if (hash.startsWith('#vehicle/')) {
-        setIsShowroomHubOpen(false);
-        setIsProfileOpen(false);
-        setIsExploreOpen(false);
-        setIsAddListingOpen(false);
-        setIsMessengerOpen(false);
-        setIsMessengerInActiveThread(false);
-        setActiveSellerProfile(null);
-        setSelectedProductId(null);
-        const vId = hash.replace('#vehicle/', '');
+        return;
+      }
+      if (hash.startsWith('#vehicle/')) {
+        resetOverlayViews();
+        const vId = decodeURIComponent(hash.replace('#vehicle/', ''));
         setSelectedVehicleId(vId);
         setSelectedCategory('Automotive');
-      } else if (hash.startsWith('#product/')) {
-        setIsShowroomHubOpen(false);
-        setIsProfileOpen(false);
-        setIsExploreOpen(false);
-        setIsAddListingOpen(false);
-        setIsMessengerOpen(false);
-        setIsMessengerInActiveThread(false);
-        setActiveSellerProfile(null);
-        setSelectedVehicleId(null);
-        const pId = decodeURIComponent(hash.replace('#product/', ''));
-        setSelectedProductId(pId);
-      } else if (hash === '#automotive') {
-        setIsShowroomHubOpen(false);
-        setIsProfileOpen(false);
-        setIsExploreOpen(false);
-        setIsAddListingOpen(false);
-        setIsMessengerOpen(false);
-        setIsMessengerInActiveThread(false);
-        setActiveSellerProfile(null);
-        setSelectedVehicleId(null);
-        setSelectedProductId(null);
-        setSelectedCategory('Automotive');
-      } else if (hash === '#home' || hash === '' || hash === '#') {
-        setAutomatedAgentContext(null);
-        setIsShowroomHubOpen(false);
-        setIsProfileOpen(false);
-        setIsExploreOpen(false);
-        setIsAddListingOpen(false);
-        setIsMessengerOpen(false);
-        setIsMessengerInActiveThread(false);
-        setActiveSellerProfile(null);
-        setSelectedVehicleId(null);
-        setSelectedProductId(null);
-        setSelectedCategory(null);
-      } else {
-        setAutomatedAgentContext(null);
+        return;
       }
+      if (hash.startsWith('#product/')) {
+        resetOverlayViews();
+        const pId = decodeURIComponent(hash.replace('#product/', ''));
+        const resolvedVeh = resolveAutomotiveVehicleId(pId);
+        if (resolvedVeh) {
+          setSelectedVehicleId(resolvedVeh);
+          setSelectedCategory('Automotive');
+        } else {
+          setSelectedProductId(pId);
+        }
+        return;
+      }
+      if (hash === '#automotive') {
+        resetOverlayViews();
+        setSelectedCategory('Automotive');
+        return;
+      }
+      if (hash === '#home') {
+        resetOverlayViews();
+        setActiveTab('Home');
+        if (window.location.pathname !== '/' || window.location.hash) {
+          navigateToPath('/', { replace: true, silent: true });
+        }
+        return;
+      }
+
+      // 2. Clean History API path routes
+      const parsed = parsePublicPathname(window.location.pathname);
+
+      if (parsed.kind === 'home') {
+        resetOverlayViews();
+        setActiveTab('Home');
+        return;
+      }
+
+      if (parsed.kind === 'explore') {
+        resetOverlayViews();
+        setIsExploreOpen(true);
+        return;
+      }
+
+      if (parsed.kind === 'showrooms') {
+        resetOverlayViews();
+        setIsShowroomHubOpen(true);
+        return;
+      }
+
+      if (parsed.kind === 'category') {
+        resetOverlayViews();
+        if (parsed.isAlias) {
+          navigateToPath(`/category/${parsed.slug}`, { replace: true, silent: true });
+        }
+        setSelectedCategory(parsed.category.name);
+        return;
+      }
+
+      if (parsed.kind === 'vehicle') {
+        resetOverlayViews();
+        if (isUserLocalListingId(parsed.id)) {
+          setNotFoundRoute({ pathname: window.location.pathname, entityType: 'vehicle' });
+          return;
+        }
+        setSelectedVehicleId(parsed.id);
+        setSelectedCategory('Automotive');
+        return;
+      }
+
+      if (parsed.kind === 'product') {
+        resetOverlayViews();
+        if (isUserLocalListingId(parsed.id)) {
+          setNotFoundRoute({ pathname: window.location.pathname, entityType: 'product' });
+          return;
+        }
+        const resolvedVeh = resolveAutomotiveVehicleId(parsed.id);
+        if (resolvedVeh && !isUserLocalListingId(resolvedVeh)) {
+          navigateToPath(`/vehicle/${encodeURIComponent(resolvedVeh)}`, {
+            replace: true,
+            silent: true,
+          });
+          setSelectedVehicleId(resolvedVeh);
+          setSelectedCategory('Automotive');
+          return;
+        }
+        if (parsed.rawId !== parsed.id) {
+          navigateToPath(`/product/${encodeURIComponent(parsed.id)}`, {
+            replace: true,
+            silent: true,
+          });
+        }
+        setSelectedProductId(parsed.id);
+        return;
+      }
+
+      if (parsed.kind === 'showroom') {
+        resetOverlayViews();
+        // Interactive 3D studio showrooms are mounted by top-level src/App.tsx
+        if (resolveInteractive3DShowroomId(parsed.id)) {
+          setIsShowroomHubOpen(true);
+          return;
+        }
+        // Lazily verify against genuine public curated showrooms without bloating homepage bundle
+        import('./data/luxuryForYouCatalog')
+          .then(({ LUXURY_FOR_YOU_SHOWROOMS }) => {
+            if (currentSeq !== lookupSeq) return;
+            const match = LUXURY_FOR_YOU_SHOWROOMS.find((item) => item.id === parsed.id);
+            if (match) {
+              setIsShowroomHubOpen(true);
+              setActivePublicShowroomId(match.id);
+              setActivePublicShowroomMeta({
+                id: match.id,
+                title: match.title,
+                category: match.category,
+                priceLabel: match.priceLabel,
+                location: match.location,
+                description: match.subtitle,
+              });
+            } else {
+              setNotFoundRoute({ pathname: window.location.pathname, entityType: 'showroom' });
+            }
+          })
+          .catch(() => {
+            if (currentSeq !== lookupSeq) return;
+            setNotFoundRoute({ pathname: window.location.pathname, entityType: 'showroom' });
+          });
+        return;
+      }
+
+      // Unknown path — render clean 404 recovery view instead of misleading homepage
+      resetOverlayViews();
+      setNotFoundRoute({
+        pathname: parsed.pathname,
+        entityType: parsed.entityType,
+      });
     };
 
-    handleHashSync();
-    window.addEventListener('hashchange', handleHashSync);
-    window.addEventListener('popstate', handleHashSync);
+    syncRouteFromLocation();
+    window.addEventListener('hashchange', syncRouteFromLocation);
+    window.addEventListener('popstate', syncRouteFromLocation);
+    window.addEventListener(BEHO_ROUTE_CHANGE_EVENT, syncRouteFromLocation);
     return () => {
-      window.removeEventListener('hashchange', handleHashSync);
-      window.removeEventListener('popstate', handleHashSync);
+      window.removeEventListener('hashchange', syncRouteFromLocation);
+      window.removeEventListener('popstate', syncRouteFromLocation);
+      window.removeEventListener(BEHO_ROUTE_CHANGE_EVENT, syncRouteFromLocation);
     };
   }, []);
 
@@ -296,13 +409,189 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     isExploreOpen,
     isAddListingOpen,
     isShowroomHubOpen,
+    activePublicShowroomId,
+    notFoundRoute,
     automatedAgentContext,
     activeSellerProfile,
+  ]);
+
+  // Apply unique route-specific <title>, <meta name="description">, <link rel="canonical">,
+  // and robots directives so deep pages never inherit the homepage canonical URL.
+  useEffect(() => {
+    const hash = window.location.hash;
+
+    if (notFoundRoute) {
+      const label =
+        notFoundRoute.entityType === 'product'
+          ? 'Product Not Found'
+          : notFoundRoute.entityType === 'vehicle'
+          ? 'Vehicle Not Found'
+          : notFoundRoute.entityType === 'category'
+          ? 'Category Not Found'
+          : notFoundRoute.entityType === 'showroom'
+          ? 'Showroom Not Found'
+          : 'Page Not Found';
+      applyClientSeoMeta({
+        title: `${label} (404) | BEHO Global`,
+        description:
+          'The requested BEHO Global page could not be found. Browse verified products, categories, and interactive 3D showrooms on BEHO Global.',
+        robots: 'noindex, nofollow',
+      });
+      return;
+    }
+
+    if (
+      activeSellerProfile ||
+      automatedAgentContext ||
+      isProfileOpen ||
+      isAddListingOpen ||
+      isMessengerOpen ||
+      isPrivateHash(hash)
+    ) {
+      const title = activeSellerProfile
+        ? `${activeSellerProfile.name} | BEHO Global`
+        : isProfileOpen
+        ? 'Account & Profile | BEHO Global'
+        : isAddListingOpen
+        ? 'Create Listing | BEHO Global'
+        : isMessengerOpen
+        ? 'Messages | BEHO Global'
+        : 'Automated Concierge | BEHO Global';
+      applyClientSeoMeta({
+        title,
+        description: DEFAULT_HOME_META.description,
+        robots: 'noindex, nofollow',
+      });
+      return;
+    }
+
+    if (selectedVehicleId) {
+      const vehicle = getVehicleById(selectedVehicleId);
+      const isPrivateUserVehicle = isUserLocalListingId(selectedVehicleId);
+      if (vehicle && !isPrivateUserVehicle) {
+        applyClientSeoMeta({
+          title: `${vehicle.title} — ${vehicle.category} | BEHO Global`,
+          description: `${vehicle.title} (${vehicle.price}) · ${vehicle.category} from ${vehicle.seller.name}. ${vehicle.description}`.slice(
+            0,
+            158
+          ),
+          canonical: `${SITE_ORIGIN}/vehicle/${encodeURIComponent(vehicle.id)}`,
+          robots: 'index, follow',
+          ogType: 'product',
+        });
+      } else {
+        applyClientSeoMeta({
+          title: vehicle ? `${vehicle.title} | BEHO Global` : 'Vehicle Not Found (404) | BEHO Global',
+          description: vehicle
+            ? vehicle.description
+            : 'The requested vehicle could not be found on BEHO Global.',
+          robots: 'noindex, nofollow',
+        });
+      }
+      return;
+    }
+
+    if (selectedProductId) {
+      const cleanId = normalizePublicProductId(selectedProductId);
+      const product = getSectorProductDetailById(cleanId);
+      const isPrivateUserProduct = isUserLocalListingId(cleanId);
+      if (product && !isPrivateUserProduct) {
+        applyClientSeoMeta({
+          title: `${product.title} — ${product.sector} | BEHO Global`,
+          description: `${product.title} (${product.price}) by ${product.brand} in ${product.sector}. ${product.description || product.subtitle}`.slice(
+            0,
+            158
+          ),
+          canonical: `${SITE_ORIGIN}/product/${encodeURIComponent(product.id)}`,
+          robots: 'index, follow',
+          ogType: 'product',
+        });
+      } else {
+        applyClientSeoMeta({
+          title: product ? `${product.title} | BEHO Global` : 'Product Not Found (404) | BEHO Global',
+          description: product
+            ? product.description || product.subtitle
+            : 'The requested product could not be found on BEHO Global.',
+          robots: 'noindex, nofollow',
+        });
+      }
+      return;
+    }
+
+    if (isShowroomHubOpen) {
+      if (activePublicShowroomId && activePublicShowroomMeta) {
+        applyClientSeoMeta({
+          title: `${activePublicShowroomMeta.title} — ${activePublicShowroomMeta.category} 3D Showroom | BEHO Global`,
+          description: `${activePublicShowroomMeta.title} (${activePublicShowroomMeta.priceLabel}) · ${activePublicShowroomMeta.category} in ${activePublicShowroomMeta.location}. ${activePublicShowroomMeta.description}`.slice(
+            0,
+            158
+          ),
+          canonical: `${SITE_ORIGIN}/showroom/${encodeURIComponent(activePublicShowroomMeta.id)}`,
+          robots: 'index, follow',
+          ogType: 'website',
+        });
+      } else {
+        applyClientSeoMeta({
+          title: '3D Showrooms — Immersive Virtual Inspection & Luxury Spaces | BEHO Global',
+          description:
+            'Step inside interactive 3D showrooms for flagship smartphones, laptops, vehicles, luxury real estate, hotels, and curated interiors on BEHO Global.',
+          canonical: `${SITE_ORIGIN}/showrooms`,
+          robots: 'index, follow',
+          ogType: 'website',
+        });
+      }
+      return;
+    }
+
+    if (isExploreOpen) {
+      applyClientSeoMeta({
+        title: 'Explore Marketplace — Trending Products & Luxury Collections | BEHO Global',
+        description:
+          'Explore trending verified electronics, luxury automotive, real estate, bespoke interiors, and flagship brands on BEHO Global.',
+        canonical: `${SITE_ORIGIN}/explore`,
+        robots: 'index, follow',
+        ogType: 'website',
+      });
+      return;
+    }
+
+    if (selectedCategory) {
+      const catDef = resolveCategoryByName(selectedCategory);
+      if (catDef) {
+        applyClientSeoMeta({
+          title: catDef.title,
+          description: catDef.description,
+          canonical: `${SITE_ORIGIN}/category/${catDef.slug}`,
+          robots: 'index, follow',
+          ogType: 'website',
+        });
+        return;
+      }
+    }
+
+    applyClientSeoMeta(DEFAULT_HOME_META);
+  }, [
+    notFoundRoute,
+    activeSellerProfile,
+    automatedAgentContext,
+    isProfileOpen,
+    isAddListingOpen,
+    isMessengerOpen,
+    selectedVehicleId,
+    selectedProductId,
+    isShowroomHubOpen,
+    activePublicShowroomId,
+    activePublicShowroomMeta,
+    isExploreOpen,
+    selectedCategory,
   ]);
 
   const handleGoHome = useCallback(() => {
     setAutomatedAgentContext(null);
     setIsShowroomHubOpen(false);
+    setActivePublicShowroomId(null);
+    setActivePublicShowroomMeta(null);
+    setNotFoundRoute(null);
     setIsProfileOpen(false);
     setIsExploreOpen(false);
     setIsAddListingOpen(false);
@@ -315,11 +604,14 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     setSelectedCategory(null);
     setActiveTab('Home');
     setIsMobileDrawerOpen(false);
-    window.location.hash = '#home';
+    navigateToPath('/', { silent: true });
   }, []);
 
   const handleOpenAutomatedAgent = useCallback((ctx: AgentNavigationContext) => {
     setIsShowroomHubOpen(false);
+    setActivePublicShowroomId(null);
+    setActivePublicShowroomMeta(null);
+    setNotFoundRoute(null);
     setIsProfileOpen(false);
     setIsExploreOpen(false);
     setIsAddListingOpen(false);
@@ -330,11 +622,12 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     setSelectedProductId(null);
     setSelectedVehicleId(null);
     setAutomatedAgentContext(ctx);
-    window.location.hash = buildInternalAgentHash(ctx);
+    navigateToPath('/', { hash: buildInternalAgentHash(ctx), silent: true });
   }, []);
 
   const handleOpenShowroomHub = useCallback(() => {
     setAutomatedAgentContext(null);
+    setNotFoundRoute(null);
     setIsProfileOpen(false);
     setIsExploreOpen(false);
     setIsAddListingOpen(false);
@@ -344,13 +637,46 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     setIsMobileDrawerOpen(false);
     setSelectedProductId(null);
     setSelectedVehicleId(null);
+    setActivePublicShowroomId(null);
+    setActivePublicShowroomMeta(null);
     setIsShowroomHubOpen(true);
-    window.location.hash = '#showroom-hub';
+    navigateToPath('/showrooms', { silent: true });
+  }, []);
+
+  const handleSelectPublicShowroom = useCallback((showroomId: string | null) => {
+    if (!showroomId) {
+      setActivePublicShowroomId(null);
+      setActivePublicShowroomMeta(null);
+      navigateToPath('/showrooms', { silent: true });
+      return;
+    }
+    setActivePublicShowroomId(showroomId);
+    navigateToPath(`/showroom/${encodeURIComponent(showroomId)}`, { silent: true });
+    import('./data/luxuryForYouCatalog')
+      .then(({ LUXURY_FOR_YOU_SHOWROOMS }) => {
+        const match = LUXURY_FOR_YOU_SHOWROOMS.find((item) => item.id === showroomId);
+        if (match) {
+          setActivePublicShowroomMeta({
+            id: match.id,
+            title: match.title,
+            category: match.category,
+            priceLabel: match.priceLabel,
+            location: match.location,
+            description: match.subtitle,
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore non-critical metadata enrichment failure
+      });
   }, []);
 
   const handleOpenExplore = useCallback(() => {
     setAutomatedAgentContext(null);
     setIsShowroomHubOpen(false);
+    setActivePublicShowroomId(null);
+    setActivePublicShowroomMeta(null);
+    setNotFoundRoute(null);
     setIsProfileOpen(false);
     setIsAddListingOpen(false);
     setIsMessengerOpen(false);
@@ -360,12 +686,15 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     setSelectedProductId(null);
     setSelectedVehicleId(null);
     setIsExploreOpen(true);
-    window.location.hash = '#explore';
+    navigateToPath('/explore', { silent: true });
   }, []);
 
   const handleOpenProfile = useCallback(() => {
     setAutomatedAgentContext(null);
     setIsShowroomHubOpen(false);
+    setActivePublicShowroomId(null);
+    setActivePublicShowroomMeta(null);
+    setNotFoundRoute(null);
     setIsAddListingOpen(false);
     setIsExploreOpen(false);
     setIsMessengerOpen(false);
@@ -375,12 +704,15 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     setSelectedProductId(null);
     setSelectedVehicleId(null);
     setIsProfileOpen(true);
-    window.location.hash = '#profile';
+    navigateToPath('/', { hash: '#profile', silent: true });
   }, []);
 
   const handleOpenAddListing = useCallback(() => {
     setAutomatedAgentContext(null);
     setIsShowroomHubOpen(false);
+    setActivePublicShowroomId(null);
+    setActivePublicShowroomMeta(null);
+    setNotFoundRoute(null);
     setIsProfileOpen(false);
     setIsExploreOpen(false);
     setIsMessengerOpen(false);
@@ -390,7 +722,7 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     setSelectedProductId(null);
     setSelectedVehicleId(null);
     setIsAddListingOpen(true);
-    window.location.hash = '#sell';
+    navigateToPath('/', { hash: '#sell', silent: true });
   }, []);
 
   const handleOpenSellerProfile = useCallback((seller: SellerProfilePayload) => {
@@ -413,6 +745,9 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
   const handleOpenVehicleDetail = useCallback(
     (vId: string, originCategory: string | null = 'Automotive') => {
       setIsShowroomHubOpen(false);
+      setActivePublicShowroomId(null);
+      setActivePublicShowroomMeta(null);
+      setNotFoundRoute(null);
       setIsProfileOpen(false);
       setIsExploreOpen(false);
       setIsAddListingOpen(false);
@@ -424,7 +759,11 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
       setSelectedVehicleId(vId);
       setSelectedCategory('Automotive');
       setIsMobileDrawerOpen(false);
-      window.location.hash = `#vehicle/${vId}`;
+      if (isUserLocalListingId(vId)) {
+        navigateToPath('/', { hash: `#vehicle/${encodeURIComponent(vId)}`, silent: true });
+      } else {
+        navigateToPath(`/vehicle/${encodeURIComponent(vId)}`, { silent: true });
+      }
     },
     []
   );
@@ -444,7 +783,11 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
         return;
       }
 
+      const cleanId = normalizePublicProductId(rawId);
       setIsShowroomHubOpen(false);
+      setActivePublicShowroomId(null);
+      setActivePublicShowroomMeta(null);
+      setNotFoundRoute(null);
       setIsProfileOpen(false);
       setIsExploreOpen(false);
       setIsAddListingOpen(false);
@@ -453,9 +796,14 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
       setActiveSellerProfile(null);
       setSelectedVehicleId(null);
       setDetailReturnCategory(originCategory);
-      setSelectedProductId(rawId);
+      setSelectedProductId(cleanId);
       setIsMobileDrawerOpen(false);
-      window.location.hash = `#product/${encodeURIComponent(rawId)}`;
+
+      if (isUserLocalListingId(cleanId)) {
+        navigateToPath('/', { hash: `#product/${encodeURIComponent(cleanId)}`, silent: true });
+      } else {
+        navigateToPath(`/product/${encodeURIComponent(cleanId)}`, { silent: true });
+      }
     },
     [handleOpenVehicleDetail]
   );
@@ -464,24 +812,29 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     setSelectedVehicleId(null);
     setSelectedProductId(null);
     setActiveSellerProfile(null);
+    setNotFoundRoute(null);
     if (detailReturnCategory) {
       const target = detailReturnCategory;
       setDetailReturnCategory(null);
       setSelectedCategory(target);
-      if (target === 'Automotive') {
-        window.location.hash = '#automotive';
+      const catDef = resolveCategoryByName(target);
+      if (catDef) {
+        navigateToPath(`/category/${catDef.slug}`, { silent: true });
       } else {
-        window.history.replaceState(null, '', '#');
+        navigateToPath('/', { silent: true });
       }
       return;
     }
     setSelectedCategory(null);
     setActiveTab('Home');
-    window.location.hash = '#home';
+    navigateToPath('/', { silent: true });
   }, [detailReturnCategory]);
 
   const handleOpenMessenger = useCallback((sellerId?: string, vehicleId?: string) => {
     setIsShowroomHubOpen(false);
+    setActivePublicShowroomId(null);
+    setActivePublicShowroomMeta(null);
+    setNotFoundRoute(null);
     setIsProfileOpen(false);
     setIsExploreOpen(false);
     setIsAddListingOpen(false);
@@ -492,9 +845,12 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     setIsMessengerOpen(true);
     setIsMobileDrawerOpen(false);
     if (vehicleId) {
-      window.location.hash = `#chat/${encodeURIComponent(sellerId || 'dealer')}/${encodeURIComponent(vehicleId)}`;
+      navigateToPath('/', {
+        hash: `#chat/${encodeURIComponent(sellerId || 'dealer')}/${encodeURIComponent(vehicleId)}`,
+        silent: true,
+      });
     } else {
-      window.location.hash = '#messenger';
+      navigateToPath('/', { hash: '#messenger', silent: true });
     }
   }, []);
 
@@ -502,13 +858,22 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     setIsMessengerOpen(false);
     setIsMessengerInActiveThread(false);
     if (selectedVehicleId) {
-      window.location.hash = `#vehicle/${selectedVehicleId}`;
+      if (isUserLocalListingId(selectedVehicleId)) {
+        navigateToPath('/', { hash: `#vehicle/${encodeURIComponent(selectedVehicleId)}`, silent: true });
+      } else {
+        navigateToPath(`/vehicle/${encodeURIComponent(selectedVehicleId)}`, { silent: true });
+      }
     } else if (selectedProductId) {
-      window.location.hash = `#product/${encodeURIComponent(selectedProductId)}`;
-    } else if (selectedCategory === 'Automotive') {
-      window.location.hash = '#automotive';
+      if (isUserLocalListingId(selectedProductId)) {
+        navigateToPath('/', { hash: `#product/${encodeURIComponent(selectedProductId)}`, silent: true });
+      } else {
+        navigateToPath(`/product/${encodeURIComponent(selectedProductId)}`, { silent: true });
+      }
+    } else if (selectedCategory) {
+      const catDef = resolveCategoryByName(selectedCategory);
+      navigateToPath(catDef ? `/category/${catDef.slug}` : '/', { silent: true });
     } else {
-      window.location.hash = '#home';
+      navigateToPath('/', { silent: true });
     }
   }, [selectedVehicleId, selectedProductId, selectedCategory]);
 
@@ -591,6 +956,9 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
   const handleNavigateCategory = useCallback((cat: string) => {
     setAutomatedAgentContext(null);
     setIsShowroomHubOpen(false);
+    setActivePublicShowroomId(null);
+    setActivePublicShowroomMeta(null);
+    setNotFoundRoute(null);
     setIsProfileOpen(false);
     setIsExploreOpen(false);
     setIsAddListingOpen(false);
@@ -601,19 +969,22 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     setSelectedProductId(null);
     setDetailReturnCategory(null);
     setIsMobileDrawerOpen(false);
+    const catDef = resolveCategoryByName(cat);
     if (cat === 'Real Estate') {
       setSelectedCategory('Real Estate');
     } else if (cat === 'Fashion & Apparel' || cat === 'Fashion') {
       setSelectedCategory('Fashion & Apparel');
     } else if (cat === 'Automotive') {
       setSelectedCategory('Automotive');
-      window.location.hash = '#automotive';
     } else if (cat === 'Electronics') {
       setSelectedCategory('Electronics');
     } else if (cat === 'Home & Living') {
       setSelectedCategory('Home & Living');
     } else {
-      setSelectedCategory(cat);
+      setSelectedCategory(catDef ? catDef.name : cat);
+    }
+    if (catDef) {
+      navigateToPath(`/category/${catDef.slug}`, { silent: true });
     }
   }, []);
 
@@ -755,7 +1126,43 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
       <div className="min-h-screen bg-[#f8f6f1] dark:bg-[#07090e] text-[#181512] dark:text-[#f1f3f7] flex flex-col font-['Plus_Jakarta_Sans',sans-serif] transition-colors duration-300">
         <div className={!hideBottomNav ? 'pb-16 lg:pb-0 flex-1 flex flex-col' : 'flex-1 flex flex-col'}>
           <Suspense fallback={<PageLoader />}>
-            {activeSellerProfile ? (
+            {notFoundRoute ? (
+              <div className="min-h-screen bg-[#f8f6f1] dark:bg-[#07090e] text-stone-900 dark:text-white flex flex-col items-center justify-center p-6 text-center">
+                <span className="text-xs font-semibold uppercase tracking-[0.22em] text-amber-600 dark:text-[#f2cf72] mb-2">
+                  404 · Not Found
+                </span>
+                <h1 className="text-2xl sm:text-3xl font-bold font-['Outfit']">
+                  {notFoundRoute.entityType === 'showroom'
+                    ? 'Showroom Not Found'
+                    : notFoundRoute.entityType === 'category'
+                    ? 'Category Not Found'
+                    : notFoundRoute.entityType === 'product'
+                    ? 'Product Not Found'
+                    : notFoundRoute.entityType === 'vehicle'
+                    ? 'Vehicle Not Found'
+                    : 'Page Not Found'}
+                </h1>
+                <p className="text-stone-500 dark:text-neutral-400 text-sm mt-2 max-w-md">
+                  The requested BEHO Global address does not match an active public listing, category, or showroom.
+                </p>
+                <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={handleGoHome}
+                    className="px-6 py-2.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-black font-bold text-xs shadow-lg hover:brightness-110 cursor-pointer"
+                  >
+                    Return to Marketplace Home
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenShowroomHub}
+                    className="px-6 py-2.5 rounded-full border border-stone-300 dark:border-white/15 bg-white/70 dark:bg-white/[0.05] text-stone-800 dark:text-white font-semibold text-xs hover:bg-white dark:hover:bg-white/[0.1] cursor-pointer"
+                  >
+                    Explore 3D Showrooms
+                  </button>
+                </div>
+              </div>
+            ) : activeSellerProfile ? (
               <SellerProfilePage
                 seller={activeSellerProfile}
                 onBack={handleCloseSellerProfile}
@@ -805,6 +1212,8 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
                 }
                 onOpenAutomatedAgent={handleOpenAutomatedAgent}
                 onOpenChat={(sellerName) => handleOpenMessenger(sellerName)}
+                activeShowroomId={activePublicShowroomId}
+                onSelectPublicShowroom={handleSelectPublicShowroom}
               />
             ) : isAddListingOpen ? (
               <AddListingPage

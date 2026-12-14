@@ -7,6 +7,8 @@ import path from 'path';
 import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import type { SeoManifest } from './src/seo/catalogSeoExtractor';
+import { injectSeoMetaIntoHtml, resolveServerSeoRoute } from './src/seo/htmlMetaInjector';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -870,6 +872,14 @@ ${JSON.stringify(compactFacts)}`;
     }
   });
 
+  // Ensure unknown /api/* endpoints return 404 JSON and never fall through to React HTML.
+  app.all('/api/*', (req: Request, res: Response) => {
+    res.status(404).json({
+      error: 'API endpoint not found',
+      path: req.path,
+    });
+  });
+
   // Explicit technical SEO file routes registered BEFORE static middleware and SPA fallback
   // so Googlebot and browsers always receive XML/plain text (or 404 if missing), never index.html.
   const seoStaticDir =
@@ -899,32 +909,96 @@ ${JSON.stringify(compactFacts)}`;
   app.get('/sitemap.xml', sendSeoStaticFile('sitemap.xml', 'application/xml; charset=utf-8'));
   app.get('/robots.txt', sendSeoStaticFile('robots.txt', 'text/plain; charset=utf-8'));
 
+  // Never expose internal build-time SEO manifest JSON publicly
+  app.get('/seo-manifest.json', (_req: Request, res: Response) => {
+    res.status(404).setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.send('Not Found');
+  });
+
+  const STATIC_ASSET_EXT_REGEX =
+    /\.(?:js|mjs|cjs|css|map|png|jpe?g|webp|gif|svg|ico|avif|woff2?|ttf|otf|mp4|webm|glb|gltf|json|webmanifest|txt|xml)$/i;
+
   if (process.env.NODE_ENV !== 'production') {
+    let devSeoManifest: SeoManifest | null = null;
+    try {
+      const { generateSeoManifestFromSource } = await import('./src/seo/seoManifestBuilder');
+      devSeoManifest = await generateSeoManifestFromSource(__dirname);
+    } catch (err) {
+      const builtManifestPath = path.resolve(__dirname, 'dist', 'seo-manifest.json');
+      if (fs.existsSync(builtManifestPath)) {
+        try {
+          devSeoManifest = JSON.parse(fs.readFileSync(builtManifestPath, 'utf8')) as SeoManifest;
+        } catch {
+          devSeoManifest = null;
+        }
+      } else {
+        console.warn('SEO manifest generation skipped in dev:', err);
+      }
+    }
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
 
     app.use(vite.middlewares);
+
+    app.get('*', async (req: Request, res: Response, next) => {
+      if (req.path.startsWith('/@') || STATIC_ASSET_EXT_REGEX.test(req.path)) {
+        res.status(404).setHeader('Content-Type', 'text/plain; charset=utf-8');
+        return res.send('Not Found');
+      }
+      try {
+        const rawHtml = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const { status, meta } = resolveServerSeoRoute(devSeoManifest, req.path);
+        const html = injectSeoMetaIntoHtml(transformed, meta);
+        res.status(status);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        if (req.method === 'HEAD') {
+          res.setHeader('Content-Length', String(Buffer.byteLength(html, 'utf8')));
+          return res.end();
+        }
+        return res.send(html);
+      } catch (err) {
+        return next(err);
+      }
+    });
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    const COMPRESSIBLE_EXTS = new Set(['.js', '.mjs', '.css', '.html', '.svg', '.json', '.glb']);
+    const distIndexHtmlPath = path.join(distPath, 'index.html');
+    const distSeoManifestPath = path.join(distPath, 'seo-manifest.json');
+
+    let prodSeoManifest: SeoManifest | null = null;
+    if (fs.existsSync(distSeoManifestPath)) {
+      try {
+        prodSeoManifest = JSON.parse(fs.readFileSync(distSeoManifestPath, 'utf8')) as SeoManifest;
+      } catch (err) {
+        console.warn('Failed to parse dist/seo-manifest.json:', err);
+      }
+    }
+
+    const indexHtmlTemplate = fs.existsSync(distIndexHtmlPath)
+      ? fs.readFileSync(distIndexHtmlPath, 'utf8')
+      : '';
+
+    const COMPRESSIBLE_EXTS = new Set(['.js', '.mjs', '.css', '.svg', '.json', '.glb']);
     const MIME_TYPES: Record<string, string> = {
       '.js': 'application/javascript; charset=utf-8',
       '.mjs': 'application/javascript; charset=utf-8',
       '.css': 'text/css; charset=utf-8',
-      '.html': 'text/html; charset=utf-8',
       '.svg': 'image/svg+xml',
       '.json': 'application/json; charset=utf-8',
       '.glb': 'model/gltf-binary',
     };
     const compressedCache = new Map<string, { mtimeMs: number; encoding: 'br' | 'gzip'; body: Buffer }>();
 
-    // Lossless on-the-fly Brotli/Gzip compression with in-memory caching for JS/CSS/HTML/SVG/GLB
+    // Lossless on-the-fly Brotli/Gzip compression with in-memory caching for JS/CSS/SVG/JSON/GLB
     app.use((req, res, next) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-      const rawUrlPath = req.path === '/' ? '/index.html' : req.path;
+      const rawUrlPath = req.path;
       const ext = path.extname(rawUrlPath).toLowerCase();
       if (!COMPRESSIBLE_EXTS.has(ext)) return next();
 
@@ -937,7 +1011,7 @@ ${JSON.stringify(compactFacts)}`;
       if (!encoding) return next();
 
       const candidatePath = path.resolve(distPath, `.${rawUrlPath}`);
-      if (!candidatePath.startsWith(distPath + path.sep) && candidatePath !== path.join(distPath, 'index.html')) {
+      if (!candidatePath.startsWith(distPath + path.sep)) {
         return next();
       }
 
@@ -951,10 +1025,8 @@ ${JSON.stringify(compactFacts)}`;
           res.setHeader('Content-Encoding', encoding);
           res.setHeader('Vary', 'Accept-Encoding');
           res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
-          if (rawUrlPath.startsWith('/assets/') && ext !== '.html') {
+          if (rawUrlPath.startsWith('/assets/')) {
             res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
-          } else if (ext === '.html') {
-            res.setHeader('Cache-Control', 'no-cache');
           } else {
             res.setHeader('Cache-Control', 'public, max-age=86400');
           }
@@ -995,6 +1067,7 @@ ${JSON.stringify(compactFacts)}`;
 
     app.use(
       express.static(distPath, {
+        index: false,
         maxAge: '7d',
         etag: true,
         setHeaders(res, filePath) {
@@ -1004,9 +1077,27 @@ ${JSON.stringify(compactFacts)}`;
         },
       })
     );
-    app.get('*', (_req, res) => {
+
+    app.get('*', (req: Request, res: Response) => {
+      if (STATIC_ASSET_EXT_REGEX.test(req.path)) {
+        res.status(404).setHeader('Content-Type', 'text/plain; charset=utf-8');
+        return res.send('Not Found');
+      }
+      const { status, meta } = resolveServerSeoRoute(prodSeoManifest, req.path);
+      const html = indexHtmlTemplate
+        ? injectSeoMetaIntoHtml(indexHtmlTemplate, meta)
+        : '';
+      res.status(status);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(path.join(distPath, 'index.html'));
+      if (req.hostname && req.hostname.endsWith('.onrender.com')) {
+        res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      }
+      if (req.method === 'HEAD') {
+        res.setHeader('Content-Length', String(Buffer.byteLength(html, 'utf8')));
+        return res.end();
+      }
+      return res.send(html);
     });
   }
 

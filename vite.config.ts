@@ -30,6 +30,20 @@ export default defineConfig(() => {
           }
         },
       },
+      // Generates dist/seo-manifest.json from genuine public static catalogs at build time
+      // so the production Express server serves unique per-route SEO metadata and real 404s.
+      {
+        name: 'generate-seo-manifest',
+        apply: 'build',
+        async closeBundle(error?: Error): Promise<void> {
+          if (error) {
+            return;
+          }
+          const { writeSeoManifestFile } = await import('./src/seo/seoManifestBuilder');
+          const outPath = path.resolve(rootDir, 'dist', 'seo-manifest.json');
+          await writeSeoManifestFile(rootDir, outPath);
+        },
+      },
     ],
     resolve: {
       alias: {
