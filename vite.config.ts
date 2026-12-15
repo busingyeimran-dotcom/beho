@@ -61,6 +61,8 @@ export default defineConfig(() => {
         'three/examples/jsm/environments/RoomEnvironment.js',
         'three/examples/jsm/loaders/GLTFLoader.js',
         '@vis.gl/react-google-maps',
+        'firebase/app',
+        'firebase/auth',
       ],
     },
     build: {

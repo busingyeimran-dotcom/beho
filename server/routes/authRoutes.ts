@@ -572,11 +572,16 @@ export function createAuthRouter(): express.Router {
     }
 
     const provider: OAuthProvider = rawProvider;
-    if (provider === 'google' && !isGoogleOAuthConfigured()) {
-      res.status(400).json({
-        error:
-          'Google Sign-In is ready to connect once GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are added in Settings > Secrets.',
-        code: 'PROVIDER_NOT_CONFIGURED',
+    if (provider === 'google') {
+      if (isGoogleOAuthConfigured()) {
+        const { state, nonce, codeChallenge } = createOAuthState('google', true);
+        res.append('Set-Cookie', buildOAuthStateCookie(req, nonce, 10 * 60));
+        res.status(200).json({ url: buildGoogleAuthorizeUrl(state, codeChallenge), provider });
+        return;
+      }
+      res.status(409).json({
+        error: 'Google Sign-In was just updated. Please refresh this preview once and tap Continue with Google again.',
+        code: 'CLIENT_RELOAD_REQUIRED',
       });
       return;
     }
@@ -589,15 +594,12 @@ export function createAuthRouter(): express.Router {
       return;
     }
 
-    const { state, nonce, codeChallenge } = createOAuthState(provider, provider === 'google');
+    const { state, nonce } = createOAuthState('apple', false);
     res.append('Set-Cookie', buildOAuthStateCookie(req, nonce, 10 * 60));
 
-    const url =
-      provider === 'google'
-        ? buildGoogleAuthorizeUrl(state, codeChallenge)
-        : buildAppleAuthorizeUrl(state);
+    const url = buildAppleAuthorizeUrl(state);
 
-    res.status(200).json({ url, provider });
+    res.status(200).json({ url, provider: 'apple' });
   });
 
   return router;

@@ -513,7 +513,7 @@ export const LoginPage: React.FC = () => {
           type="button"
           onClick={() => void handleSocialAuth('google')}
           disabled={Boolean(oauthLoading) || submitting}
-          className="w-full h-[43px] rounded-[10px] bg-[#16130f]/95 hover:bg-[#1e1913] border border-white/[0.18] hover:border-[#e5be57]/60 text-white/92 hover:text-white text-[13.5px] font-medium flex items-center justify-center gap-2.5 shadow-[0_6px_18px_-10px_rgba(229,190,87,0.3)] hover:-translate-y-[1px] active:scale-[0.99] transition-all duration-150 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e5be57]/60"
+          className="w-full min-h-[45px] rounded-[10px] bg-[#16130f]/95 hover:bg-[#1e1913] border border-white/[0.18] hover:border-[#e5be57]/60 text-white/92 hover:text-white text-[13.5px] font-medium flex items-center justify-center gap-2.5 shadow-[0_6px_18px_-10px_rgba(229,190,87,0.3)] hover:-translate-y-[1px] active:scale-[0.99] transition-all duration-150 disabled:opacity-60 cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e5be57]/60"
         >
           {oauthLoading === 'google' ? (
             <>
@@ -532,7 +532,7 @@ export const LoginPage: React.FC = () => {
           type="button"
           onClick={() => void handleSocialAuth('apple')}
           disabled={Boolean(oauthLoading) || submitting}
-          className="w-full h-[43px] rounded-[10px] bg-[#16130f]/95 hover:bg-[#1e1913] border border-white/[0.18] hover:border-[#e5be57]/60 text-white/92 hover:text-white text-[13.5px] font-medium flex items-center justify-center gap-2.5 shadow-[0_6px_18px_-10px_rgba(229,190,87,0.3)] hover:-translate-y-[1px] active:scale-[0.99] transition-all duration-150 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e5be57]/60"
+          className="w-full min-h-[45px] rounded-[10px] bg-[#16130f]/95 hover:bg-[#1e1913] border border-white/[0.18] hover:border-[#e5be57]/60 text-white/92 hover:text-white text-[13.5px] font-medium flex items-center justify-center gap-2.5 shadow-[0_6px_18px_-10px_rgba(229,190,87,0.3)] hover:-translate-y-[1px] active:scale-[0.99] transition-all duration-150 disabled:opacity-60 cursor-pointer touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e5be57]/60"
         >
           {oauthLoading === 'apple' ? (
             <>
@@ -1020,8 +1020,8 @@ export const LoginPage: React.FC = () => {
                   aria-hidden={mode !== 'register'}
                   className={`w-full will-change-transform transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     mode === 'register'
-                      ? 'relative opacity-100 translate-x-0 scale-100 pointer-events-auto'
-                      : 'absolute inset-x-1 top-0 opacity-0 -translate-x-[106%] scale-[0.96] pointer-events-none'
+                      ? 'relative z-10 opacity-100 translate-x-0 scale-100 pointer-events-auto'
+                      : 'absolute z-0 inset-x-1 top-0 opacity-0 -translate-x-[106%] scale-[0.96] pointer-events-none'
                   }`}
                 >
                   <form onSubmit={handleRegisterSubmit} className="space-y-2.5">
@@ -1159,8 +1159,8 @@ export const LoginPage: React.FC = () => {
                   aria-hidden={mode !== 'signin'}
                   className={`w-full will-change-transform transition-[transform,opacity] duration-[460ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     mode === 'signin'
-                      ? 'relative opacity-100 translate-x-0 scale-100 pointer-events-auto'
-                      : 'absolute inset-x-1 top-0 opacity-0 translate-x-[108%] scale-[0.96] pointer-events-none'
+                      ? 'relative z-10 opacity-100 translate-x-0 scale-100 pointer-events-auto'
+                      : 'absolute z-0 inset-x-1 top-0 opacity-0 translate-x-[108%] scale-[0.96] pointer-events-none'
                   }`}
                 >
                   <form onSubmit={handleSignInSubmit}>
