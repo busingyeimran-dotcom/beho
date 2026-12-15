@@ -22,6 +22,7 @@ import type {
   LuxuryForYouShowroom,
   LuxuryShowroomCategory,
 } from '../data/luxuryForYouCatalog';
+import { resolvePublicSellerById } from '../data/sellerRegistry';
 
 interface ExploreShopBrandsSectionProps {
   allShowrooms: LuxuryForYouShowroom[];
@@ -30,6 +31,7 @@ interface ExploreShopBrandsSectionProps {
   followedBrandIds: Set<string>;
   onToggleFollowBrand: (brand: ShowroomBrandProfile) => void;
   onSelectBrand: (brand: ShowroomBrandProfile) => void;
+  onOpenPublicSeller?: (slug: string) => void;
 }
 
 export const ExploreShopBrandsSection: React.FC<ExploreShopBrandsSectionProps> = ({
@@ -39,6 +41,7 @@ export const ExploreShopBrandsSection: React.FC<ExploreShopBrandsSectionProps> =
   followedBrandIds,
   onToggleFollowBrand,
   onSelectBrand,
+  onOpenPublicSeller,
 }) => {
   const [brandGroup, setBrandGroup] = useState<BrandFilterGroup>('All');
   const [showAllBrands, setShowAllBrands] = useState(false);
@@ -297,10 +300,33 @@ export const ExploreShopBrandsSection: React.FC<ExploreShopBrandsSectionProps> =
                       </span>
                     </div>
 
-                    <span className="inline-flex items-center gap-0.5 font-semibold text-[#f2cf72] whitespace-nowrap shrink-0 group-hover:translate-x-0.5 transition-transform">
-                      <span>{liveShowroomsCount > 0 ? `${liveShowroomsCount} spaces` : 'Profile'}</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </span>
+                    {(() => {
+                      const canonicalBrand = resolvePublicSellerById(brand.id);
+                      if (!canonicalBrand) {
+                        return (
+                          <span className="inline-flex items-center gap-0.5 font-semibold text-[#f2cf72] whitespace-nowrap shrink-0 group-hover:translate-x-0.5 transition-transform">
+                            <span>{liveShowroomsCount > 0 ? `${liveShowroomsCount} spaces` : 'Profile'}</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </span>
+                        );
+                      }
+                      return (
+                        <a
+                          href={`/seller/${encodeURIComponent(canonicalBrand.slug)}`}
+                          onClick={(e) => {
+                            if (onOpenPublicSeller) {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              onOpenPublicSeller(canonicalBrand.slug);
+                            }
+                          }}
+                          className="inline-flex items-center gap-0.5 font-semibold text-[#f2cf72] whitespace-nowrap shrink-0 group-hover:translate-x-0.5 transition-transform"
+                        >
+                          <span>{liveShowroomsCount > 0 ? `${liveShowroomsCount} spaces` : 'Profile'}</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </a>
+                      );
+                    })()}
                   </div>
                 </div>
               </article>

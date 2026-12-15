@@ -49,6 +49,8 @@ import {
 } from './SellerCardTrustMeta';
 import { ContactSellerModal } from './ContactSellerModal';
 import type { SellerProfilePayload } from './SellerProfilePage';
+import { resolvePublicSellerByName } from '../data/sellerRegistry';
+import { isUserLocalListingId } from '../../utils/seoRouting';
 
 interface AutomotiveDetailPageProps {
   vehicleId: string;
@@ -75,6 +77,13 @@ export const AutomotiveDetailPage: React.FC<AutomotiveDetailPageProps> = ({
   onOpenSellerProfile,
 }) => {
   const vehicle = getVehicleById(vehicleId);
+  const canonicalSeller =
+    vehicle && !isUserLocalListingId(vehicle.id)
+      ? resolvePublicSellerByName(vehicle.seller.name)
+      : null;
+  const canonicalSellerHref = canonicalSeller
+    ? `/seller/${encodeURIComponent(canonicalSeller.slug)}`
+    : null;
 
   // Gallery and Stage state
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -1144,7 +1153,7 @@ export const AutomotiveDetailPage: React.FC<AutomotiveDetailPageProps> = ({
               <div
                 onClick={() =>
                   onOpenSellerProfile?.({
-                    name: vehicle.seller.name,
+                    name: canonicalSeller?.displayName || vehicle.seller.name,
                     tier: vehicle.seller.tier,
                     location: vehicle.seller.location,
                     distance: vehicle.seller.distance,
@@ -1156,6 +1165,8 @@ export const AutomotiveDetailPage: React.FC<AutomotiveDetailPageProps> = ({
                     sector: 'Automotive',
                     originProductId: vehicle.id,
                     originProductTitle: vehicle.title,
+                    canonicalSellerId: canonicalSeller?.id,
+                    canonicalSlug: canonicalSeller?.slug,
                   })
                 }
                 className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200 dark:border-white/[0.08] cursor-pointer group"
@@ -1172,10 +1183,40 @@ export const AutomotiveDetailPage: React.FC<AutomotiveDetailPageProps> = ({
                     <div className="text-xs text-amber-700 dark:text-amber-400">{vehicle.seller.tier}</div>
                   </div>
                 </div>
-                <span className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 shrink-0">
-                  View Profile
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </span>
+                {canonicalSellerHref ? (
+                  <a
+                    href={canonicalSellerHref}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onOpenSellerProfile?.({
+                        name: canonicalSeller?.displayName || vehicle.seller.name,
+                        tier: vehicle.seller.tier,
+                        location: vehicle.seller.location,
+                        distance: vehicle.seller.distance,
+                        phone: vehicle.seller.phone,
+                        rating: vehicle.seller.rating,
+                        reviewsCount: vehicle.seller.reviewsCount,
+                        responseTime: vehicle.seller.responseTime,
+                        verified: vehicle.seller.verified,
+                        sector: 'Automotive',
+                        originProductId: vehicle.id,
+                        originProductTitle: vehicle.title,
+                        canonicalSellerId: canonicalSeller?.id,
+                        canonicalSlug: canonicalSeller?.slug,
+                      });
+                    }}
+                    className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 shrink-0"
+                  >
+                    View Profile
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <span className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 shrink-0">
+                    View Profile
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </span>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 text-xs">
@@ -1344,7 +1385,7 @@ export const AutomotiveDetailPage: React.FC<AutomotiveDetailPageProps> = ({
           <div
             onClick={() =>
               onOpenSellerProfile?.({
-                name: vehicle.seller.name,
+                name: canonicalSeller?.displayName || vehicle.seller.name,
                 tier: vehicle.seller.tier,
                 location: vehicle.seller.location,
                 distance: vehicle.seller.distance,
@@ -1356,6 +1397,8 @@ export const AutomotiveDetailPage: React.FC<AutomotiveDetailPageProps> = ({
                 sector: 'Automotive',
                 originProductId: vehicle.id,
                 originProductTitle: vehicle.title,
+                canonicalSellerId: canonicalSeller?.id,
+                canonicalSlug: canonicalSeller?.slug,
               })
             }
             className="col-span-1 lg:col-span-8 rounded-2xl bg-white dark:bg-[#0b0e17] border border-stone-200/90 dark:border-white/10 hover:border-amber-500/70 dark:hover:border-amber-400/50 p-4 sm:p-5 flex flex-col justify-between shadow-[0_10px_26px_rgba(32,22,8,0.06)] dark:shadow-none cursor-pointer transition-colors group"
@@ -1395,30 +1438,60 @@ export const AutomotiveDetailPage: React.FC<AutomotiveDetailPageProps> = ({
                   <Phone className="w-3 h-3" />
                   <span>Contact</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenSellerProfile?.({
-                      name: vehicle.seller.name,
-                      tier: vehicle.seller.tier,
-                      location: vehicle.seller.location,
-                      distance: vehicle.seller.distance,
-                      phone: vehicle.seller.phone,
-                      rating: vehicle.seller.rating,
-                      reviewsCount: vehicle.seller.reviewsCount,
-                      responseTime: vehicle.seller.responseTime,
-                      verified: vehicle.seller.verified,
-                      sector: 'Automotive',
-                      originProductId: vehicle.id,
-                      originProductTitle: vehicle.title,
-                    });
-                  }}
-                  className="py-1.5 px-4 rounded-full bg-[#f7f4ec] dark:bg-[#121624] hover:bg-amber-400 hover:text-black border border-amber-500/45 dark:border-amber-400/40 text-amber-800 dark:text-amber-300 font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <span>Seller Profile</span>
-                  <ExternalLink className="w-3 h-3" />
-                </button>
+                {canonicalSellerHref ? (
+                  <a
+                    href={canonicalSellerHref}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onOpenSellerProfile?.({
+                        name: canonicalSeller?.displayName || vehicle.seller.name,
+                        tier: vehicle.seller.tier,
+                        location: vehicle.seller.location,
+                        distance: vehicle.seller.distance,
+                        phone: vehicle.seller.phone,
+                        rating: vehicle.seller.rating,
+                        reviewsCount: vehicle.seller.reviewsCount,
+                        responseTime: vehicle.seller.responseTime,
+                        verified: vehicle.seller.verified,
+                        sector: 'Automotive',
+                        originProductId: vehicle.id,
+                        originProductTitle: vehicle.title,
+                        canonicalSellerId: canonicalSeller?.id,
+                        canonicalSlug: canonicalSeller?.slug,
+                      });
+                    }}
+                    className="py-1.5 px-4 rounded-full bg-[#f7f4ec] dark:bg-[#121624] hover:bg-amber-400 hover:text-black border border-amber-500/45 dark:border-amber-400/40 text-amber-800 dark:text-amber-300 font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <span>Seller Profile</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenSellerProfile?.({
+                        name: vehicle.seller.name,
+                        tier: vehicle.seller.tier,
+                        location: vehicle.seller.location,
+                        distance: vehicle.seller.distance,
+                        phone: vehicle.seller.phone,
+                        rating: vehicle.seller.rating,
+                        reviewsCount: vehicle.seller.reviewsCount,
+                        responseTime: vehicle.seller.responseTime,
+                        verified: vehicle.seller.verified,
+                        sector: 'Automotive',
+                        originProductId: vehicle.id,
+                        originProductTitle: vehicle.title,
+                      });
+                    }}
+                    className="py-1.5 px-4 rounded-full bg-[#f7f4ec] dark:bg-[#121624] hover:bg-amber-400 hover:text-black border border-amber-500/45 dark:border-amber-400/40 text-amber-800 dark:text-amber-300 font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <span>Seller Profile</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                )}
               </div>
             </div>
 

@@ -1,23 +1,25 @@
 import { PHONE_CATALOG } from '../data/catalog';
 import { getAllVehicles } from '../marketplace/data/automotiveData';
 import { LUXURY_FOR_YOU_SHOWROOMS } from '../marketplace/data/luxuryForYouCatalog';
-import { getAllSectorProductDetails } from '../marketplace/data/productDetailCatalog';
+import { getStaticSectorProductDetails } from '../marketplace/data/productDetailCatalog';
+import { getAllPublicSellers } from '../marketplace/data/sellerRegistry';
 import {
   DEFAULT_HOME_META,
   DEFAULT_SOCIAL_IMAGE,
   PUBLIC_CATEGORIES,
   SITE_ORIGIN,
 } from '../utils/seoRouting';
+import { buildSellerSeoPageMeta } from './sellerSeoMeta';
 
 export interface SeoPageMeta {
   path: string;
   canonical: string;
   title: string;
   description: string;
-  ogType: 'website' | 'product';
+  ogType: 'website' | 'product' | 'profile';
   robots: string;
   image: string;
-  entityType: 'home' | 'explore' | 'showrooms' | 'category' | 'product' | 'vehicle' | 'showroom';
+  entityType: 'home' | 'explore' | 'showrooms' | 'category' | 'product' | 'vehicle' | 'showroom' | 'seller';
   jsonLd?: Record<string, unknown>;
 }
 
@@ -109,7 +111,7 @@ export function buildPublicSeoManifest(): SeoManifest {
   }
 
   // 5. Genuine Public Static Products
-  const staticProducts = getAllSectorProductDetails();
+  const staticProducts = getStaticSectorProductDetails();
   for (const prod of staticProducts) {
     if (prod.id.startsWith('user-prod-') || prod.id.startsWith('veh-user-')) continue;
     const canonicalPath = `/product/${encodeURIComponent(prod.id)}`;
@@ -260,6 +262,16 @@ export function buildPublicSeoManifest(): SeoManifest {
         isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
       },
     };
+  }
+
+  // 8. Canonical Public Sellers (Phase 5C)
+  // - Tier 1 (29 eligible businesses): index, follow + canonical URL + genuine Business JSON-LD
+  // - Tier 2 (12 deferred synthesized hubs): HTTP 200 storefront with noindex, follow + no canonical + no JSON-LD
+  // - Private accounts, PII, localStorage sellers, and unknown slugs are NEVER registered (always HTTP 404).
+  const canonicalSellers = getAllPublicSellers();
+  for (const seller of canonicalSellers) {
+    const sellerMeta = buildSellerSeoPageMeta(seller);
+    routes[sellerMeta.path] = sellerMeta;
   }
 
   return {

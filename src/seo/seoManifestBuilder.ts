@@ -26,14 +26,27 @@ export async function generateSeoManifestFromSource(rootDir: string): Promise<Se
       {
         name: 'stub-static-assets-for-seo-manifest',
         setup(build) {
-          build.onResolve({ filter: ASSET_EXT_REGEX }, (args) => ({
-            path: args.path,
-            namespace: 'seo-asset-stub',
-          }));
-          build.onLoad({ filter: /.*/, namespace: 'seo-asset-stub' }, () => ({
-            contents: 'module.exports = "";',
-            loader: 'js',
-          }));
+          build.onResolve({ filter: ASSET_EXT_REGEX }, (args) => {
+            const absPath = path.resolve(args.resolveDir, args.path);
+            const relFromRoot = path.relative(rootDir, absPath).replace(/\\/g, '/');
+            const publicUrl =
+              relFromRoot.startsWith('src/assets/') && fs.existsSync(absPath)
+                ? `/${relFromRoot}`
+                : '';
+            return {
+              path: publicUrl || args.path,
+              namespace: 'seo-asset-stub',
+              pluginData: { publicUrl },
+            };
+          });
+          build.onLoad({ filter: /.*/, namespace: 'seo-asset-stub' }, (args) => {
+            const publicUrl =
+              typeof args.pluginData?.publicUrl === 'string' ? args.pluginData.publicUrl : '';
+            return {
+              contents: `module.exports = ${JSON.stringify(publicUrl)};`,
+              loader: 'js',
+            };
+          });
           // Exclude react runtime hooks referenced by userListingsStore when evaluating static catalogs
           build.onResolve({ filter: /^react$/ }, () => ({
             path: 'react',

@@ -992,17 +992,26 @@ function buildFlagshipHomeDetails(): SectorProductDetail[] {
 
 let cachedStaticDetails: SectorProductDetail[] | null = null;
 
+/**
+ * Returns only genuine deterministic static sector products (never reads browser localStorage
+ * user-submitted listings). Safe for public seller registries and build-time extractors.
+ */
+export function getStaticSectorProductDetails(): SectorProductDetail[] {
+  if (!cachedStaticDetails) {
+    cachedStaticDetails = [
+      ...buildFlagshipHomeDetails(),
+      ...ELECTRONIC_PRODUCTS.map(buildElectronicsDetail),
+      ...FEATURED_PROPERTIES.map(buildRealEstateDetail),
+      ...FEATURED_FASHION_PRODUCTS.map(buildFashionDetail),
+      ...HOME_LIVING_PRODUCTS.map(buildHomeLivingDetail),
+    ];
+  }
+  return cachedStaticDetails;
+}
+
 export function getAllSectorProductDetails(): SectorProductDetail[] {
   const userDetails = getUserSectorProductDetails();
-  if (cachedStaticDetails) return [...userDetails, ...cachedStaticDetails];
-  cachedStaticDetails = [
-    ...buildFlagshipHomeDetails(),
-    ...ELECTRONIC_PRODUCTS.map(buildElectronicsDetail),
-    ...FEATURED_PROPERTIES.map(buildRealEstateDetail),
-    ...FEATURED_FASHION_PRODUCTS.map(buildFashionDetail),
-    ...HOME_LIVING_PRODUCTS.map(buildHomeLivingDetail),
-  ];
-  return [...userDetails, ...cachedStaticDetails];
+  return [...userDetails, ...getStaticSectorProductDetails()];
 }
 
 export function getSectorProductDetailById(rawId: string): SectorProductDetail | undefined {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, Suspense, useCallback, useMemo, useRef } from 'react';
 import { behoServerFetch } from '../components/BehoBrand';
 import { Navbar } from './components/Navbar';
 import { Sidebar } from './components/Sidebar';
@@ -22,7 +22,9 @@ import {
 } from './data/productDetailCatalog';
 import { getVehicleById } from './data/automotiveData';
 import { useUserListingsVersion } from './data/userListingsStore';
+import type { CanonicalPublicSeller } from './data/sellerRegistry';
 import type { SellerProfilePayload } from './components/SellerProfilePage';
+import { buildSellerSeoPageMeta } from '../seo/sellerSeoMeta';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { useAppTheme } from '../utils/theme';
 import { BehoPageLoader } from '../components/BehoBrand';
@@ -155,13 +157,32 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
   } | null>(null);
   const [notFoundRoute, setNotFoundRoute] = useState<{
     pathname: string;
-    entityType: 'category' | 'product' | 'vehicle' | 'showroom' | 'page';
+    entityType: 'category' | 'product' | 'vehicle' | 'showroom' | 'seller' | 'page';
   } | null>(null);
   const [automatedAgentContext, setAutomatedAgentContext] =
     useState<AgentNavigationContext | null>(null);
   const [activeSellerProfile, setActiveSellerProfile] = useState<SellerProfilePayload | null>(null);
+  const [activeCanonicalSeller, setActiveCanonicalSeller] = useState<CanonicalPublicSeller | null>(null);
+  const sellerEntryFromInAppRef = useRef(false);
   const [messengerVehicleId, setMessengerVehicleId] = useState<string | null>(null);
   const [messengerSellerId, setMessengerSellerId] = useState<string | null>(null);
+
+  const buildSellerPayloadFromCanonical = useCallback(
+    (canonical: CanonicalPublicSeller): SellerProfilePayload => ({
+      name: canonical.displayName,
+      tier: canonical.tier,
+      location: canonical.fullAddress || canonical.location,
+      phone: canonical.phone || '+256 700 412 890',
+      rating: canonical.rating,
+      reviewsCount: canonical.reviewsCount,
+      responseTime: canonical.responseTime,
+      verified: canonical.verified,
+      sector: canonical.primarySector,
+      canonicalSellerId: canonical.id,
+      canonicalSlug: canonical.slug,
+    }),
+    []
+  );
 
   // Unified Category + AI Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -192,6 +213,7 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
       setIsMessengerOpen(false);
       setIsMessengerInActiveThread(false);
       setActiveSellerProfile(null);
+      setActiveCanonicalSeller(null);
       setSelectedProductId(null);
       setSelectedVehicleId(null);
       setSelectedCategory(null);
@@ -378,6 +400,30 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
         return;
       }
 
+      if (parsed.kind === 'seller') {
+        resetOverlayViews();
+        import('./data/sellerRegistry')
+          .then(({ resolvePublicSellerBySlug }) => {
+            if (currentSeq !== lookupSeq) return;
+            const canonical = resolvePublicSellerBySlug(parsed.slug);
+            if (canonical) {
+              const canonicalPath = `/seller/${encodeURIComponent(canonical.slug)}`;
+              if (window.location.pathname !== canonicalPath) {
+                navigateToPath(canonicalPath, { replace: true, silent: true });
+              }
+              setActiveCanonicalSeller(canonical);
+              setActiveSellerProfile(buildSellerPayloadFromCanonical(canonical));
+            } else {
+              setNotFoundRoute({ pathname: window.location.pathname, entityType: 'seller' });
+            }
+          })
+          .catch(() => {
+            if (currentSeq !== lookupSeq) return;
+            setNotFoundRoute({ pathname: window.location.pathname, entityType: 'seller' });
+          });
+        return;
+      }
+
       // Unknown path — render clean 404 recovery view instead of misleading homepage
       resetOverlayViews();
       setNotFoundRoute({
@@ -430,6 +476,8 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
           ? 'Category Not Found'
           : notFoundRoute.entityType === 'showroom'
           ? 'Showroom Not Found'
+          : notFoundRoute.entityType === 'seller'
+          ? 'Seller Not Found'
           : 'Page Not Found';
       applyClientSeoMeta({
         title: `${label} (404) | BEHO Global`,
@@ -440,17 +488,36 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
       return;
     }
 
+    if (activeSellerProfile) {
+      if (activeCanonicalSeller) {
+        const sellerSeo = buildSellerSeoPageMeta(activeCanonicalSeller);
+        applyClientSeoMeta({
+          title: sellerSeo.title,
+          description: sellerSeo.description,
+          canonical: sellerSeo.canonical || undefined,
+          robots: sellerSeo.robots,
+          ogType: sellerSeo.ogType,
+          image: sellerSeo.image,
+        });
+      } else {
+        // Browser-local / non-registry seller profile — never indexable
+        applyClientSeoMeta({
+          title: `${activeSellerProfile.name} | BEHO Global`,
+          description: DEFAULT_HOME_META.description,
+          robots: 'noindex, nofollow',
+        });
+      }
+      return;
+    }
+
     if (
-      activeSellerProfile ||
       automatedAgentContext ||
       isProfileOpen ||
       isAddListingOpen ||
       isMessengerOpen ||
       isPrivateHash(hash)
     ) {
-      const title = activeSellerProfile
-        ? `${activeSellerProfile.name} | BEHO Global`
-        : isProfileOpen
+      const title = isProfileOpen
         ? 'Account & Profile | BEHO Global'
         : isAddListingOpen
         ? 'Create Listing | BEHO Global'
@@ -573,6 +640,7 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
   }, [
     notFoundRoute,
     activeSellerProfile,
+    activeCanonicalSeller,
     automatedAgentContext,
     isProfileOpen,
     isAddListingOpen,
@@ -725,13 +793,64 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
     navigateToPath('/', { hash: '#sell', silent: true });
   }, []);
 
-  const handleOpenSellerProfile = useCallback((seller: SellerProfilePayload) => {
-    setIsMobileDrawerOpen(false);
-    setActiveSellerProfile(seller);
+  const handleOpenSellerProfile = useCallback(
+    (seller: SellerProfilePayload) => {
+      setIsMobileDrawerOpen(false);
+      setNotFoundRoute(null);
+      sellerEntryFromInAppRef.current = true;
+      setActiveSellerProfile(seller);
+
+      import('./data/sellerRegistry')
+        .then(({ resolvePublicSellerById, resolvePublicSellerBySlug, resolvePublicSellerByName }) => {
+          const canonical =
+            (seller.canonicalSellerId ? resolvePublicSellerById(seller.canonicalSellerId) : null) ||
+            (seller.canonicalSlug ? resolvePublicSellerBySlug(seller.canonicalSlug) : null) ||
+            resolvePublicSellerByName(seller.name);
+
+          if (canonical) {
+            setActiveCanonicalSeller(canonical);
+            setActiveSellerProfile((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    name: canonical.displayName,
+                    canonicalSellerId: canonical.id,
+                    canonicalSlug: canonical.slug,
+                  }
+                : buildSellerPayloadFromCanonical(canonical)
+            );
+            navigateToPath(`/seller/${encodeURIComponent(canonical.slug)}`, { silent: true });
+          } else {
+            setActiveCanonicalSeller(null);
+          }
+        })
+        .catch(() => {
+          setActiveCanonicalSeller(null);
+        });
+    },
+    [buildSellerPayloadFromCanonical]
+  );
+
+  const handleOpenPublicSellerBySlug = useCallback((slug: string) => {
+    const clean = slug.trim().toLowerCase();
+    if (!clean) return;
+    sellerEntryFromInAppRef.current = true;
+    navigateToPath(`/seller/${encodeURIComponent(clean)}`);
   }, []);
 
   const handleCloseSellerProfile = useCallback(() => {
+    const parsed = parsePublicPathname(window.location.pathname);
     setActiveSellerProfile(null);
+    setActiveCanonicalSeller(null);
+    if (parsed.kind === 'seller') {
+      if (sellerEntryFromInAppRef.current && window.history.length > 1) {
+        sellerEntryFromInAppRef.current = false;
+        window.history.back();
+      } else {
+        sellerEntryFromInAppRef.current = false;
+        navigateToPath('/');
+      }
+    }
   }, []);
 
   const handleToggleMenu = useCallback(() => {
@@ -1140,10 +1259,12 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
                     ? 'Product Not Found'
                     : notFoundRoute.entityType === 'vehicle'
                     ? 'Vehicle Not Found'
+                    : notFoundRoute.entityType === 'seller'
+                    ? 'Seller Not Found'
                     : 'Page Not Found'}
                 </h1>
                 <p className="text-stone-500 dark:text-neutral-400 text-sm mt-2 max-w-md">
-                  The requested BEHO Global address does not match an active public listing, category, or showroom.
+                  The requested BEHO Global address does not match an active public listing, category, seller, or showroom.
                 </p>
                 <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                   <button
@@ -1168,10 +1289,22 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
                 onBack={handleCloseSellerProfile}
                 onOpenProduct={(itemId) => {
                   setActiveSellerProfile(null);
+                  setActiveCanonicalSeller(null);
                   handleOpenMarketplaceItem(itemId, detailReturnCategory);
+                }}
+                onOpenShowroom={(showroomId) => {
+                  setActiveSellerProfile(null);
+                  setActiveCanonicalSeller(null);
+                  const interactiveId = resolveInteractive3DShowroomId(showroomId);
+                  if (interactiveId && onOpen3DShowroom) {
+                    onOpen3DShowroom({ productId: interactiveId });
+                  } else {
+                    navigateToPath(`/showroom/${encodeURIComponent(showroomId)}`);
+                  }
                 }}
                 onOpenChat={(sellerName, productId) => {
                   setActiveSellerProfile(null);
+                  setActiveCanonicalSeller(null);
                   handleOpenMessenger(sellerName, productId);
                 }}
                 onAddToCart={handleAddToCart}
@@ -1214,6 +1347,7 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
                 onOpenChat={(sellerName) => handleOpenMessenger(sellerName)}
                 activeShowroomId={activePublicShowroomId}
                 onSelectPublicShowroom={handleSelectPublicShowroom}
+                onOpenPublicSeller={handleOpenPublicSellerBySlug}
               />
             ) : isAddListingOpen ? (
               <AddListingPage

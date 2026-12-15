@@ -27,12 +27,14 @@ import {
   InteractiveShopMap,
   resolveShopCoordsFromLocation,
 } from '../../components/InteractiveShopMap';
+import { resolvePublicSellerByName } from '../data/sellerRegistry';
 
 interface ShowroomSellerProfileModalProps {
   item: LuxuryForYouShowroom;
   isFollowing?: boolean;
   onToggleFollow?: () => void;
   onOpenChat?: () => void;
+  onOpenPublicSeller?: (slug: string) => void;
   onClose: () => void;
 }
 
@@ -96,8 +98,13 @@ export const ShowroomSellerProfileModal: React.FC<ShowroomSellerProfileModalProp
   isFollowing = false,
   onToggleFollow,
   onOpenChat,
+  onOpenPublicSeller,
   onClose,
 }) => {
+  const canonicalHostSeller = useMemo(
+    () => resolvePublicSellerByName(item.hostName),
+    [item.hostName]
+  );
   const [localFollowing, setLocalFollowing] = useState(isFollowing);
   const [copiedToast, setCopiedToast] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
@@ -231,10 +238,26 @@ export const ShowroomSellerProfileModal: React.FC<ShowroomSellerProfileModalProp
               <ChevronLeft className="w-5 h-5" />
             </button>
 
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 border border-[#f2cf72]/40 backdrop-blur-md text-[10.5px] font-semibold text-[#f6d97e]">
-              <Sparkles className="w-3 h-3 text-[#f2cf72]" />
-              <span>Verified Showroom Seller</span>
-            </div>
+            {canonicalHostSeller ? (
+              <a
+                href={`/seller/${encodeURIComponent(canonicalHostSeller.slug)}`}
+                onClick={(e) => {
+                  if (onOpenPublicSeller) {
+                    e.preventDefault();
+                    onOpenPublicSeller(canonicalHostSeller.slug);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 hover:bg-black/75 border border-[#f2cf72]/40 backdrop-blur-md text-[10.5px] font-semibold text-[#f6d97e] transition-colors"
+              >
+                <Sparkles className="w-3 h-3 text-[#f2cf72]" />
+                <span>Verified Showroom Seller</span>
+              </a>
+            ) : (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 border border-[#f2cf72]/40 backdrop-blur-md text-[10.5px] font-semibold text-[#f6d97e]">
+                <Sparkles className="w-3 h-3 text-[#f2cf72]" />
+                <span>Verified Showroom Seller</span>
+              </div>
+            )}
           </div>
 
           {/* Overlapping Circular Storefront Portrait */}

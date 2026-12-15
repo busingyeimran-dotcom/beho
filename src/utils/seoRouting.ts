@@ -177,10 +177,11 @@ export type ParsedSeoRoute =
   | { kind: 'product'; id: string; rawId: string }
   | { kind: 'vehicle'; id: string }
   | { kind: 'showroom'; id: string }
+  | { kind: 'seller'; slug: string }
   | {
       kind: 'not-found';
       pathname: string;
-      entityType: 'category' | 'product' | 'vehicle' | 'showroom' | 'page';
+      entityType: 'category' | 'product' | 'vehicle' | 'showroom' | 'seller' | 'page';
     };
 
 export function decodeSafe(value: string): string {
@@ -256,6 +257,14 @@ export function parsePublicPathname(rawPathname: string): ParsedSeoRoute {
     return { kind: 'showroom', id };
   }
 
+  if (segments.length === 2 && segments[0] === 'seller') {
+    const slug = decodeSafe(segments[1]).trim().toLowerCase();
+    if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      return { kind: 'not-found', pathname, entityType: 'seller' };
+    }
+    return { kind: 'seller', slug };
+  }
+
   return { kind: 'not-found', pathname, entityType: 'page' };
 }
 
@@ -298,7 +307,8 @@ export interface ClientSeoMeta {
   description: string;
   canonical?: string;
   robots?: string;
-  ogType?: 'website' | 'product';
+  ogType?: 'website' | 'product' | 'profile';
+  image?: string;
 }
 
 function upsertMetaTag(
@@ -341,6 +351,7 @@ export function applyClientSeoMeta(meta: ClientSeoMeta): void {
   const description = meta.description || DEFAULT_HOME_META.description;
   const robots = meta.robots || 'index, follow';
   const ogType = meta.ogType || 'website';
+  const socialImage = meta.image || DEFAULT_SOCIAL_IMAGE;
 
   document.title = title;
   upsertMetaTag('meta[name="description"]', 'name', 'description', description);
@@ -348,14 +359,18 @@ export function applyClientSeoMeta(meta: ClientSeoMeta): void {
   upsertMetaTag('meta[property="og:title"]', 'property', 'og:title', title);
   upsertMetaTag('meta[property="og:description"]', 'property', 'og:description', description);
   upsertMetaTag('meta[property="og:type"]', 'property', 'og:type', ogType);
+  upsertMetaTag('meta[property="og:image"]', 'property', 'og:image', socialImage);
   upsertMetaTag('meta[name="twitter:title"]', 'name', 'twitter:title', title);
   upsertMetaTag('meta[name="twitter:description"]', 'name', 'twitter:description', description);
+  upsertMetaTag('meta[name="twitter:image"]', 'name', 'twitter:image', socialImage);
 
   if (meta.canonical) {
     upsertCanonicalLink(meta.canonical);
     upsertMetaTag('meta[property="og:url"]', 'property', 'og:url', meta.canonical);
   } else {
     upsertCanonicalLink(null);
+    const ogUrl = document.head.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (ogUrl) ogUrl.remove();
   }
 }
 

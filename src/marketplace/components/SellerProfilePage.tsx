@@ -17,8 +17,19 @@ import {
   Truck,
 } from 'lucide-react';
 import { getAllVehicles } from '../data/automotiveData';
+import { LUXURY_FOR_YOU_SHOWROOMS } from '../data/luxuryForYouCatalog';
 import { getAllSectorProductDetails } from '../data/productDetailCatalog';
+import {
+  doesStaticListingMatchSeller,
+  resolvePublicSellerById,
+  resolvePublicSellerByName,
+} from '../data/sellerRegistry';
 import { getWhatsAppHref, normalizeUgandaPhone } from '../data/userListingsStore';
+import {
+  isUserLocalListingId,
+  resolveInteractive3DShowroomId,
+  SITE_ORIGIN,
+} from '../../utils/seoRouting';
 import { ContactSellerModal } from './ContactSellerModal';
 import { UgandaFlagBadge } from './UgandaFlagBadge';
 
@@ -36,18 +47,23 @@ export interface SellerProfilePayload {
   sector?: string;
   originProductId?: string;
   originProductTitle?: string;
+  canonicalSellerId?: string;
+  canonicalSlug?: string;
 }
 
 interface SellerProfilePageProps {
   seller: SellerProfilePayload;
   onBack: () => void;
   onOpenProduct: (productId: string) => void;
+  onOpenShowroom?: (showroomId: string) => void;
   onOpenChat: (sellerName: string, productId?: string) => void;
   onAddToCart: (item: any) => void;
 }
 
 interface SellerListingTile {
   id: string;
+  kind: 'vehicle' | 'product';
+  href: string | null;
   title: string;
   category: string;
   price: string;
@@ -61,6 +77,7 @@ export const SellerProfilePage: React.FC<SellerProfilePageProps> = ({
   seller,
   onBack,
   onOpenProduct,
+  onOpenShowroom,
   onOpenChat,
   onAddToCart,
 }) => {
@@ -72,12 +89,29 @@ export const SellerProfilePage: React.FC<SellerProfilePageProps> = ({
   const sellerPhone = normalizeUgandaPhone(seller.phone);
   const sellerWhatsapp = normalizeUgandaPhone(seller.whatsapp || seller.phone);
 
+  const canonicalSeller = useMemo(() => {
+    if (seller.canonicalSellerId) {
+      const byId = resolvePublicSellerById(seller.canonicalSellerId);
+      if (byId) return byId;
+    }
+    return resolvePublicSellerByName(seller.name);
+  }, [seller.canonicalSellerId, seller.name]);
+
   const sellerListings = useMemo<SellerListingTile[]>(() => {
-    const target = seller.name.trim().toLowerCase();
     const matchedVehicles: SellerListingTile[] = getAllVehicles()
-      .filter((v) => v.seller.name.trim().toLowerCase() === target)
+      .filter((v) =>
+        doesStaticListingMatchSeller({
+          listingId: v.id,
+          listingType: 'vehicle',
+          listingSellerName: v.seller.name,
+          targetSellerName: seller.name,
+          resolvedTargetSeller: canonicalSeller,
+        })
+      )
       .map((v) => ({
         id: v.id,
+        kind: 'vehicle' as const,
+        href: isUserLocalListingId(v.id) ? null : `/vehicle/${encodeURIComponent(v.id)}`,
         title: v.title,
         category: `Automotive · ${v.category}`,
         price: v.price,
@@ -88,9 +122,19 @@ export const SellerProfilePage: React.FC<SellerProfilePageProps> = ({
       }));
 
     const matchedSectorProducts: SellerListingTile[] = getAllSectorProductDetails()
-      .filter((p) => p.seller.name.trim().toLowerCase() === target)
+      .filter((p) =>
+        doesStaticListingMatchSeller({
+          listingId: p.id,
+          listingType: 'product',
+          listingSellerName: p.seller.name,
+          targetSellerName: seller.name,
+          resolvedTargetSeller: canonicalSeller,
+        })
+      )
       .map((p) => ({
         id: p.id,
+        kind: 'product' as const,
+        href: isUserLocalListingId(p.id) ? null : `/product/${encodeURIComponent(p.id)}`,
         title: p.title,
         category: `${p.sector} · ${p.category}`,
         price: p.price,
@@ -100,24 +144,33 @@ export const SellerProfilePage: React.FC<SellerProfilePageProps> = ({
         badge: p.badge || 'Verified',
       }));
 
-    const exact = [...matchedVehicles, ...matchedSectorProducts];
-    if (exact.length > 0) return exact;
+    return [...matchedVehicles, ...matchedSectorProducts];
+  }, [seller.name, canonicalSeller]);
 
-    // Fallback to sector inventory if seller name was custom
-    return getAllSectorProductDetails()
-      .filter((p) => !seller.sector || p.sector === seller.sector)
-      .slice(0, 6)
-      .map((p) => ({
-        id: p.id,
-        title: p.title,
-        category: `${p.sector} · ${p.category}`,
-        price: p.price,
-        priceRaw: p.priceRaw,
-        image: p.image,
-        rating: p.rating,
-        badge: p.badge || 'Featured',
-      }));
-  }, [seller.name, seller.sector]);
+  const linkedShowrooms = useMemo(() => {
+    if (!canonicalSeller || canonicalSeller.linkedShowroomIds.length === 0) return [];
+    const allowed = new Set(canonicalSeller.linkedShowroomIds);
+    return LUXURY_FOR_YOU_SHOWROOMS.filter((sr) => allowed.has(sr.id)).map((sr) => {
+      const canonicalShowroomId =
+        (sr.isLiveInteractive3D && sr.linkedProductId
+          ? resolveInteractive3DShowroomId(sr.linkedProductId)
+          : null) ||
+        resolveInteractive3DShowroomId(sr.id) ||
+        sr.id;
+      return {
+        id: sr.id,
+        canonicalShowroomId,
+        href: `/showroom/${encodeURIComponent(canonicalShowroomId)}`,
+        title: sr.title,
+        category: sr.category,
+        priceLabel: sr.priceLabel,
+        image: sr.imageUrl,
+        location: sr.location,
+      };
+    });
+  }, [canonicalSeller]);
+
+  const totalInventoryCount = sellerListings.length + linkedShowrooms.length;
 
   const sellerReviews = useMemo(
     () => [
@@ -157,7 +210,10 @@ export const SellerProfilePage: React.FC<SellerProfilePageProps> = ({
     .join('') || 'RK';
 
   const handleShareProfile = () => {
-    navigator.clipboard?.writeText(window.location.href);
+    const shareUrl = canonicalSeller
+      ? `${SITE_ORIGIN}/seller/${encodeURIComponent(canonicalSeller.slug)}`
+      : window.location.href;
+    navigator.clipboard?.writeText(shareUrl);
     setShareCopied(true);
     setTimeout(() => setShareCopied(false), 1800);
   };
@@ -319,7 +375,7 @@ export const SellerProfilePage: React.FC<SellerProfilePageProps> = ({
               Active Listings
             </div>
             <div className="mt-1 text-xl font-black text-amber-700 dark:text-amber-400 tabular-nums">
-              {sellerListings.length}
+              {totalInventoryCount}
             </div>
           </div>
 
@@ -338,7 +394,7 @@ export const SellerProfilePage: React.FC<SellerProfilePageProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {(
             [
-              { id: 'listings', label: `Listings (${sellerListings.length})`, icon: Store },
+              { id: 'listings', label: `Listings (${totalInventoryCount})`, icon: Store },
               { id: 'reviews', label: `Reviews (${sellerReviews.length})`, icon: Star },
               { id: 'about', label: 'About & Contact', icon: ShieldCheck },
             ] as const
@@ -363,63 +419,153 @@ export const SellerProfilePage: React.FC<SellerProfilePageProps> = ({
           })}
         </div>
 
-        {/* TAB 1: SELLER LISTINGS */}
+        {/* TAB 1: SELLER LISTINGS & LINKED SHOWROOMS */}
         {activeTab === 'listings' && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 text-left">
-            {sellerListings.map((item) => (
-              <div
-                key={item.id}
-                onClick={() => onOpenProduct(item.id)}
-                className="group rounded-2xl bg-white dark:bg-[#0d111b] border border-stone-200/90 dark:border-white/10 hover:border-amber-500/70 p-2.5 flex flex-col justify-between cursor-pointer transition-colors"
-              >
-                <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-stone-900">
-                  <img
-                    src={item.image}
-                    alt={item.title}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                  />
-                </div>
-
-                <div className="mt-2 flex-1">
-                  <h3 className="text-xs font-bold text-stone-900 dark:text-white line-clamp-1 group-hover:text-amber-700 dark:group-hover:text-amber-300">
-                    {item.title}
-                  </h3>
-                  <p className="text-[10.5px] text-stone-500 dark:text-neutral-400 truncate mt-0.5">
-                    {item.category}
-                  </p>
-                  <div className="mt-1.5 flex items-center justify-between gap-1">
-                    <span className="text-xs font-extrabold text-amber-700 dark:text-amber-400 tabular-nums truncate">
-                      {item.price}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onAddToCart({
-                          id: item.id,
-                          title: item.title,
-                          category: item.category,
-                          price: item.price,
-                          priceRaw: item.priceRaw,
-                          rating: item.rating,
-                          reviewsCount: 50,
-                          image: item.image,
-                          is3d: true,
-                          description: `${item.title} by ${seller.name}`,
-                        });
-                      }}
-                      aria-label="Add to cart"
-                      className="w-7 h-7 rounded-lg gold-gradient-btn flex items-center justify-center shrink-0 cursor-pointer"
+          totalInventoryCount > 0 ? (
+            <div className="space-y-4">
+              {sellerListings.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 text-left">
+                  {sellerListings.map((item) => (
+                    <div
+                      key={item.id}
+                      onClick={() => onOpenProduct(item.id)}
+                      className="group rounded-2xl bg-white dark:bg-[#0d111b] border border-stone-200/90 dark:border-white/10 hover:border-amber-500/70 p-2.5 flex flex-col justify-between cursor-pointer transition-colors"
                     >
-                      <ShoppingCart className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                      {item.href ? (
+                        <a
+                          href={item.href}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onOpenProduct(item.id);
+                          }}
+                          className="block flex-1 focus:outline-none"
+                        >
+                          <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-stone-900">
+                            <img
+                              src={item.image}
+                              alt={item.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                            />
+                          </div>
+                          <div className="mt-2">
+                            <h3 className="text-xs font-bold text-stone-900 dark:text-white line-clamp-1 group-hover:text-amber-700 dark:group-hover:text-amber-300">
+                              {item.title}
+                            </h3>
+                            <p className="text-[10.5px] text-stone-500 dark:text-neutral-400 truncate mt-0.5">
+                              {item.category}
+                            </p>
+                          </div>
+                        </a>
+                      ) : (
+                        <div className="flex-1">
+                          <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-stone-900">
+                            <img
+                              src={item.image}
+                              alt={item.title}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                            />
+                          </div>
+                          <div className="mt-2">
+                            <h3 className="text-xs font-bold text-stone-900 dark:text-white line-clamp-1 group-hover:text-amber-700 dark:group-hover:text-amber-300">
+                              {item.title}
+                            </h3>
+                            <p className="text-[10.5px] text-stone-500 dark:text-neutral-400 truncate mt-0.5">
+                              {item.category}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="mt-1.5 flex items-center justify-between gap-1">
+                        <span className="text-xs font-extrabold text-amber-700 dark:text-amber-400 tabular-nums truncate">
+                          {item.price}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAddToCart({
+                              id: item.id,
+                              title: item.title,
+                              category: item.category,
+                              price: item.price,
+                              priceRaw: item.priceRaw,
+                              rating: item.rating,
+                              reviewsCount: 50,
+                              image: item.image,
+                              is3d: true,
+                              description: `${item.title} by ${seller.name}`,
+                            });
+                          }}
+                          aria-label="Add to cart"
+                          className="w-7 h-7 rounded-lg gold-gradient-btn flex items-center justify-center shrink-0 cursor-pointer"
+                        >
+                          <ShoppingCart className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
-            ))}
-          </div>
+              )}
+
+              {linkedShowrooms.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 text-left">
+                  {linkedShowrooms.map((sr) => (
+                    <a
+                      key={sr.id}
+                      href={sr.href}
+                      onClick={(e) => {
+                        if (onOpenShowroom) {
+                          e.preventDefault();
+                          onOpenShowroom(sr.canonicalShowroomId);
+                        }
+                      }}
+                      className="group rounded-2xl bg-white dark:bg-[#0d111b] border border-stone-200/90 dark:border-white/10 hover:border-amber-500/70 p-2.5 flex flex-col justify-between cursor-pointer transition-colors"
+                    >
+                      <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-stone-900">
+                        <img
+                          src={sr.image}
+                          alt={sr.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                        />
+                      </div>
+
+                      <div className="mt-2 flex-1">
+                        <h3 className="text-xs font-bold text-stone-900 dark:text-white line-clamp-1 group-hover:text-amber-700 dark:group-hover:text-amber-300">
+                          {sr.title}
+                        </h3>
+                        <p className="text-[10.5px] text-stone-500 dark:text-neutral-400 truncate mt-0.5">
+                          3D Showroom · {sr.category}
+                        </p>
+                        <div className="mt-1.5 flex items-center justify-between gap-1">
+                          <span className="text-xs font-extrabold text-amber-700 dark:text-amber-400 tabular-nums truncate">
+                            {sr.priceLabel}
+                          </span>
+                        </div>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-white dark:bg-[#0d111b] border border-stone-200/90 dark:border-white/10 p-8 text-center">
+              <Store className="w-8 h-8 text-amber-600 dark:text-amber-400 mx-auto mb-2.5 opacity-80" />
+              <p className="text-sm font-bold text-stone-900 dark:text-white">
+                No active marketplace listings yet
+              </p>
+              <p className="text-xs text-stone-500 dark:text-neutral-400 mt-1">
+                Contact {seller.name} directly for showroom availability and bespoke orders.
+              </p>
+            </div>
+          )
         )}
 
         {/* TAB 2: SELLER REVIEWS */}
@@ -497,10 +643,20 @@ export const SellerProfilePage: React.FC<SellerProfilePageProps> = ({
               <h3 className="text-sm font-bold text-stone-900 dark:text-white font-['Outfit']">
                 Showroom &amp; Guarantees
               </h3>
+              {canonicalSeller?.hasGenuineDescription && canonicalSeller.description && (
+                <p className="text-xs text-stone-600 dark:text-neutral-300 leading-relaxed">
+                  {canonicalSeller.description}
+                </p>
+              )}
               <div className="space-y-2.5 text-xs text-stone-600 dark:text-neutral-300">
                 <div className="flex items-start gap-2.5">
                   <MapPin className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  <span>{seller.location} · Open Mon–Sat, 8:30 AM – 6:30 PM EAT</span>
+                  <span>
+                    {canonicalSeller?.fullAddress || seller.location}
+                    {canonicalSeller?.hasGenuineWorkingHours && canonicalSeller.workingHoursFull
+                      ? ` · ${canonicalSeller.workingHoursFull}`
+                      : ' · Open Mon–Sat, 8:30 AM – 6:30 PM EAT'}
+                  </span>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <Truck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />

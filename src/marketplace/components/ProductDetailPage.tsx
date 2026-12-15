@@ -53,6 +53,8 @@ import {
 import { ContactSellerModal } from './ContactSellerModal';
 import type { SellerProfilePayload } from './SellerProfilePage';
 import { UgandaFlagBadge } from './UgandaFlagBadge';
+import { resolvePublicSellerByName } from '../data/sellerRegistry';
+import { isUserLocalListingId } from '../../utils/seoRouting';
 
 interface ProductDetailPageProps {
   productId: string;
@@ -92,6 +94,13 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   onOpen3DShowroom,
 }) => {
   const product = getSectorProductDetailById(productId);
+  const canonicalSeller =
+    product && !isUserLocalListingId(product.id)
+      ? resolvePublicSellerByName(product.seller.name)
+      : null;
+  const canonicalSellerHref = canonicalSeller
+    ? `/seller/${encodeURIComponent(canonicalSeller.slug)}`
+    : null;
 
   // Gallery & 3D Stage State
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -1257,7 +1266,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               <div
                 onClick={() =>
                   onOpenSellerProfile?.({
-                    name: product.seller.name,
+                    name: canonicalSeller?.displayName || product.seller.name,
                     tier: product.seller.tier,
                     location: product.seller.location,
                     distance: product.seller.distance,
@@ -1269,6 +1278,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     sector: product.sector,
                     originProductId: product.id,
                     originProductTitle: product.title,
+                    canonicalSellerId: canonicalSeller?.id,
+                    canonicalSlug: canonicalSeller?.slug,
                   })
                 }
                 className="flex items-center justify-between gap-3 pb-3 border-b border-stone-200 dark:border-white/[0.08] cursor-pointer group"
@@ -1285,10 +1296,40 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     <div className="text-xs text-amber-700 dark:text-amber-400">{product.seller.tier}</div>
                   </div>
                 </div>
-                <span className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 shrink-0">
-                  View Profile
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </span>
+                {canonicalSellerHref ? (
+                  <a
+                    href={canonicalSellerHref}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onOpenSellerProfile?.({
+                        name: canonicalSeller?.displayName || product.seller.name,
+                        tier: product.seller.tier,
+                        location: product.seller.location,
+                        distance: product.seller.distance,
+                        phone: product.seller.phone,
+                        rating: product.seller.rating,
+                        reviewsCount: product.seller.reviewsCount,
+                        responseTime: product.seller.responseTime,
+                        verified: product.seller.verified,
+                        sector: product.sector,
+                        originProductId: product.id,
+                        originProductTitle: product.title,
+                        canonicalSellerId: canonicalSeller?.id,
+                        canonicalSlug: canonicalSeller?.slug,
+                      });
+                    }}
+                    className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 shrink-0"
+                  >
+                    View Profile
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                ) : (
+                  <span className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1 shrink-0">
+                    View Profile
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </span>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-4 text-xs">
@@ -1462,7 +1503,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           <div
             onClick={() =>
               onOpenSellerProfile?.({
-                name: product.seller.name,
+                name: canonicalSeller?.displayName || product.seller.name,
                 tier: product.seller.tier,
                 location: product.seller.location,
                 distance: product.seller.distance,
@@ -1474,6 +1515,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 sector: product.sector,
                 originProductId: product.id,
                 originProductTitle: product.title,
+                canonicalSellerId: canonicalSeller?.id,
+                canonicalSlug: canonicalSeller?.slug,
               })
             }
             className="col-span-1 lg:col-span-8 rounded-2xl bg-white dark:bg-[#0b0e17] border border-stone-200/90 dark:border-white/10 hover:border-amber-500/70 dark:hover:border-amber-400/50 p-4 sm:p-5 flex flex-col justify-between shadow-[0_10px_26px_rgba(32,22,8,0.06)] dark:shadow-none cursor-pointer transition-colors group"
@@ -1515,30 +1558,60 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   <Phone className="w-3 h-3" />
                   <span>Contact</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenSellerProfile?.({
-                      name: product.seller.name,
-                      tier: product.seller.tier,
-                      location: product.seller.location,
-                      distance: product.seller.distance,
-                      phone: product.seller.phone,
-                      rating: product.seller.rating,
-                      reviewsCount: product.seller.reviewsCount,
-                      responseTime: product.seller.responseTime,
-                      verified: product.seller.verified,
-                      sector: product.sector,
-                      originProductId: product.id,
-                      originProductTitle: product.title,
-                    });
-                  }}
-                  className="py-1.5 px-4 rounded-full bg-[#f7f4ec] dark:bg-[#121624] hover:bg-amber-400 hover:text-black border border-amber-500/45 dark:border-amber-400/40 text-amber-800 dark:text-amber-300 font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
-                >
-                  <span>Seller Profile</span>
-                  <ExternalLink className="w-3 h-3" />
-                </button>
+                {canonicalSellerHref ? (
+                  <a
+                    href={canonicalSellerHref}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onOpenSellerProfile?.({
+                        name: canonicalSeller?.displayName || product.seller.name,
+                        tier: product.seller.tier,
+                        location: product.seller.location,
+                        distance: product.seller.distance,
+                        phone: product.seller.phone,
+                        rating: product.seller.rating,
+                        reviewsCount: product.seller.reviewsCount,
+                        responseTime: product.seller.responseTime,
+                        verified: product.seller.verified,
+                        sector: product.sector,
+                        originProductId: product.id,
+                        originProductTitle: product.title,
+                        canonicalSellerId: canonicalSeller?.id,
+                        canonicalSlug: canonicalSeller?.slug,
+                      });
+                    }}
+                    className="py-1.5 px-4 rounded-full bg-[#f7f4ec] dark:bg-[#121624] hover:bg-amber-400 hover:text-black border border-amber-500/45 dark:border-amber-400/40 text-amber-800 dark:text-amber-300 font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <span>Seller Profile</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenSellerProfile?.({
+                        name: product.seller.name,
+                        tier: product.seller.tier,
+                        location: product.seller.location,
+                        distance: product.seller.distance,
+                        phone: product.seller.phone,
+                        rating: product.seller.rating,
+                        reviewsCount: product.seller.reviewsCount,
+                        responseTime: product.seller.responseTime,
+                        verified: product.seller.verified,
+                        sector: product.sector,
+                        originProductId: product.id,
+                        originProductTitle: product.title,
+                      });
+                    }}
+                    className="py-1.5 px-4 rounded-full bg-[#f7f4ec] dark:bg-[#121624] hover:bg-amber-400 hover:text-black border border-amber-500/45 dark:border-amber-400/40 text-amber-800 dark:text-amber-300 font-bold text-xs transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <span>Seller Profile</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                )}
               </div>
             </div>
 

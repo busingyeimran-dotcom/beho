@@ -34,6 +34,8 @@ import {
   InteractiveShopMap,
   resolveShopCoordsFromLocation,
 } from '../../components/InteractiveShopMap';
+import { resolvePublicSellerById } from '../data/sellerRegistry';
+import { SITE_ORIGIN } from '../../utils/seoRouting';
 
 interface ExploreBrandProfileModalProps {
   brand: ShowroomBrandProfile;
@@ -42,6 +44,7 @@ interface ExploreBrandProfileModalProps {
   onToggleFollow: () => void;
   onOpenShowroom: (item: LuxuryForYouShowroom) => void;
   onOpenChat?: (sellerName: string, productId?: string) => void;
+  onOpenPublicSeller?: (slug: string) => void;
   onClose: () => void;
 }
 
@@ -54,8 +57,10 @@ export const ExploreBrandProfileModal: React.FC<ExploreBrandProfileModalProps> =
   onToggleFollow,
   onOpenShowroom,
   onOpenChat,
+  onOpenPublicSeller,
   onClose,
 }) => {
+  const canonicalBrand = useMemo(() => resolvePublicSellerById(brand.id), [brand.id]);
   const [activeTab, setActiveTab] = useState<BrandProfileTab>('overview');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [copiedPhone, setCopiedPhone] = useState(false);
@@ -105,13 +110,16 @@ export const ExploreBrandProfileModal: React.FC<ExploreBrandProfileModalProps> =
   };
 
   const handleShare = async () => {
+    const shareUrl = canonicalBrand
+      ? `${SITE_ORIGIN}/seller/${encodeURIComponent(canonicalBrand.slug)}`
+      : window.location.href;
     const shareText = `${brand.name} (${brand.yearsExperience} yrs experience) — Deals in ${brand.dealsIn.join(', ')} · ${brand.fullAddress}`;
     if (typeof navigator !== 'undefined' && 'share' in navigator) {
       try {
         await navigator.share({
           title: `${brand.name} · Verified 3D Showroom`,
           text: shareText,
-          url: window.location.href,
+          url: shareUrl,
         });
         return;
       } catch {
@@ -119,7 +127,7 @@ export const ExploreBrandProfileModal: React.FC<ExploreBrandProfileModalProps> =
       }
     }
     try {
-      await navigator.clipboard.writeText(shareText);
+      await navigator.clipboard.writeText(shareUrl);
       triggerToast(`Copied ${brand.name} shop profile link`);
     } catch {
       triggerToast(`Ready to share ${brand.name}`);
@@ -221,7 +229,22 @@ export const ExploreBrandProfileModal: React.FC<ExploreBrandProfileModalProps> =
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-[12px] text-stone-300">
-              <span className="text-[#f2cf72] font-semibold">{brand.handle}</span>
+              {canonicalBrand ? (
+                <a
+                  href={`/seller/${encodeURIComponent(canonicalBrand.slug)}`}
+                  onClick={(e) => {
+                    if (onOpenPublicSeller) {
+                      e.preventDefault();
+                      onOpenPublicSeller(canonicalBrand.slug);
+                    }
+                  }}
+                  className="text-[#f2cf72] font-semibold hover:underline"
+                >
+                  {brand.handle}
+                </a>
+              ) : (
+                <span className="text-[#f2cf72] font-semibold">{brand.handle}</span>
+              )}
               <span className="text-stone-600" aria-hidden="true">·</span>
               <span>{brand.primaryCategory}</span>
               <span className="text-stone-600" aria-hidden="true">·</span>

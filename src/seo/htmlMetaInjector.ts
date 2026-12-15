@@ -40,6 +40,8 @@ function buildNotFoundMeta(pathname: string): SeoPageMeta {
       ? 'Category Not Found'
       : seg === 'showroom'
       ? 'Showroom Not Found'
+      : seg === 'seller'
+      ? 'Seller Not Found'
       : 'Page Not Found';
 
   return {
@@ -92,17 +94,19 @@ export function resolveServerSeoRoute(
     return { status: 200, meta: direct };
   }
 
-  // Try decoded/encoded normalized form (e.g. /category/Real-Estate or encoded ID)
-  const lowerCategoryMatch =
-    pathname.startsWith('/category/') ? pathname.toLowerCase() : pathname;
-  if (manifest.routes[lowerCategoryMatch]) {
-    return { status: 200, meta: manifest.routes[lowerCategoryMatch] };
+  // Try decoded/encoded normalized form (e.g. /category/Real-Estate or /seller/Kijani-Motors-Ltd)
+  const lowerSlugMatch =
+    pathname.startsWith('/category/') || pathname.startsWith('/seller/')
+      ? pathname.toLowerCase()
+      : pathname;
+  if (manifest.routes[lowerSlugMatch]) {
+    return { status: 200, meta: manifest.routes[lowerSlugMatch] };
   }
 
   // Canonical alias match (e.g., /category/realestate -> /category/real-estate,
   // /product/mkt-elec-1 -> /product/elec-1, /showroom/fy-tech-s24-ultra -> /showroom/s24-ultra)
   const aliasTarget =
-    manifest.aliases[pathname] || manifest.aliases[lowerCategoryMatch];
+    manifest.aliases[pathname] || manifest.aliases[lowerSlugMatch];
   if (aliasTarget && manifest.routes[aliasTarget]) {
     return { status: 200, meta: manifest.routes[aliasTarget] };
   }
@@ -170,6 +174,18 @@ export function injectSeoMetaIntoHtml(html: string, meta: SeoPageMeta): string {
     /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
     `<meta name="twitter:description" content="${safeDescAttr}" />`
   );
+
+  if (meta.image) {
+    const safeImageAttr = escapeHtmlAttr(meta.image);
+    out = out.replace(
+      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:image" content="${safeImageAttr}" />`
+    );
+    out = out.replace(
+      /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:image" content="${safeImageAttr}" />`
+    );
+  }
 
   if (meta.jsonLd) {
     const safeJsonLd = JSON.stringify(meta.jsonLd).replace(/</g, '\\u003c');

@@ -97,6 +97,7 @@ interface ForYouLuxuryShowroomsPageProps {
   onOpenReferenceShowroom?: () => void;
   activeShowroomId?: string | null;
   onSelectPublicShowroom?: (showroomId: string | null) => void;
+  onOpenPublicSeller?: (slug: string) => void;
 }
 
 const BADGE_TONE_CLASSES: Record<BadgeTone, string> = {
@@ -241,6 +242,7 @@ export const ForYouLuxuryShowroomsPage: React.FC<ForYouLuxuryShowroomsPageProps>
   onOpenReferenceShowroom,
   activeShowroomId,
   onSelectPublicShowroom,
+  onOpenPublicSeller,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<LuxuryShowroomCategory>('All');
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>('all');
@@ -985,6 +987,7 @@ export const ForYouLuxuryShowroomsPage: React.FC<ForYouLuxuryShowroomsPageProps>
             followedBrandIds={followedBrandIds}
             onToggleFollowBrand={handleToggleFollowBrand}
             onSelectBrand={(brand) => setActiveBrandProfile(brand)}
+            onOpenPublicSeller={onOpenPublicSeller}
           />
         </div>
       )}
@@ -2079,6 +2082,10 @@ export const ForYouLuxuryShowroomsPage: React.FC<ForYouLuxuryShowroomsPageProps>
               ? () => onOpenChat(sellerProfileItem.hostName, sellerProfileItem.linkedProductId)
               : undefined
           }
+          onOpenPublicSeller={(slug) => {
+            setSellerProfileItem(null);
+            onOpenPublicSeller?.(slug);
+          }}
           onClose={() => setSellerProfileItem(null)}
         />
       )}
@@ -2094,6 +2101,10 @@ export const ForYouLuxuryShowroomsPage: React.FC<ForYouLuxuryShowroomsPageProps>
           onToggleFollow={() => handleToggleFollowBrand(activeBrandProfile)}
           onOpenShowroom={handleOpenShowroom}
           onOpenChat={onOpenChat}
+          onOpenPublicSeller={(slug) => {
+            setActiveBrandProfile(null);
+            onOpenPublicSeller?.(slug);
+          }}
           onClose={() => setActiveBrandProfile(null)}
         />
       )}
