@@ -34,11 +34,36 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   CUSTOMER: 'BEHO Member',
 };
 
+function parseValidApiBaseUrl(raw: unknown): string {
+  const value = String(raw || '').trim();
+  if (!value || !/^https?:\/\//i.test(value)) return '';
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase();
+    const isValidHost =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      (host.includes('.') && !host.startsWith('.') && !host.endsWith('.'));
+    if (!isValidHost) return '';
+    return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function isLocalOrAiStudioPreviewHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host.endsWith('.run.app')
+  );
+}
+
 // Optional external API origin for split static-frontend + Node-backend deployments.
-// Empty by default so full-stack deployments (behoglobal.com & AI Studio) use same-origin /api/*.
-const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '')
-  .trim()
-  .replace(/\/+$/, '');
+// Strictly validated so empty or non-URL env values cleanly use same-origin /api/*.
+const API_BASE_URL = parseValidApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 // Server-verified session token held strictly in JS memory (never localStorage or sessionStorage)
 // as a resilient partner to the HttpOnly SameSite=None; Partitioned session cookie.
@@ -56,8 +81,12 @@ export function clearSessionToken(): void {
 
 export function resolveApiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
-  if (!API_BASE_URL) return path;
-  return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  // Google AI Studio & local dev always serve /api/* on the same origin.
+  if (!API_BASE_URL || isLocalOrAiStudioPreviewHost()) {
+    return normalizedPath;
+  }
+  return `${API_BASE_URL}${normalizedPath}`;
 }
 
 export class ApiError extends Error {
@@ -70,6 +99,13 @@ export class ApiError extends Error {
     this.status = status;
     this.payload = payload;
   }
+}
+
+function responseLooksLikeHtml(contentType: string, text: string): boolean {
+  return (
+    contentType.includes('text/html') ||
+    /^\s*<!doctype\s+html|^\s*<html[\s>]/i.test(text)
+  );
 }
 
 export async function apiRequest<T>(
@@ -93,21 +129,51 @@ export async function apiRequest<T>(
     headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(resolveApiUrl(path), {
+  const normalizedPath = /^https?:\/\//i.test(path)
+    ? path
+    : path.startsWith('/')
+    ? path
+    : `/${path}`;
+  const primaryUrl = resolveApiUrl(normalizedPath);
+  const fetchInit: RequestInit = {
     method,
     credentials: 'include',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     signal: options.signal,
-  });
+  };
 
-  const contentType = String(res.headers.get('content-type') || '').toLowerCase();
-  const text = await res.text();
-  const looksLikeHtml =
-    contentType.includes('text/html') ||
-    /^\s*<!doctype\s+html|^\s*<html[\s>]/i.test(text);
+  let res: Response;
+  let contentType = '';
+  let text = '';
 
-  if (looksLikeHtml) {
+  try {
+    res = await fetch(primaryUrl, fetchInit);
+    contentType = String(res.headers.get('content-type') || '').toLowerCase();
+    text = await res.text();
+  } catch (err) {
+    // If an external API_BASE_URL failed to connect, retry same-origin /api/* once.
+    if (primaryUrl !== normalizedPath && !/^https?:\/\//i.test(normalizedPath)) {
+      res = await fetch(normalizedPath, fetchInit);
+      contentType = String(res.headers.get('content-type') || '').toLowerCase();
+      text = await res.text();
+    } else {
+      throw err;
+    }
+  }
+
+  // If an external API_BASE_URL returned HTML, retry same-origin /api/* once before failing.
+  if (
+    responseLooksLikeHtml(contentType, text) &&
+    primaryUrl !== normalizedPath &&
+    !/^https?:\/\//i.test(normalizedPath)
+  ) {
+    res = await fetch(normalizedPath, fetchInit);
+    contentType = String(res.headers.get('content-type') || '').toLowerCase();
+    text = await res.text();
+  }
+
+  if (responseLooksLikeHtml(contentType, text)) {
     throw new ApiError(
       'Unable to reach the BEHO backend API from this domain. Ensure your Node server (npm start) is serving /api routes or set VITE_API_BASE_URL.',
       res.status >= 400 ? res.status : 502,
