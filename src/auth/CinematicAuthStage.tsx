@@ -272,3 +272,234 @@ export const CinematicAuthStage: React.FC<CinematicAuthStageProps> = ({
     </section>
   );
 };
+
+/**
+ * Full-Bleed Mobile & Tablet Luxury Showroom Showcase (< lg):
+ * Brings 100% parity with the desktop CinematicAuthStage into a sleek vertical flow:
+ * - Edge-to-edge breathing black-and-gold marble showroom interior with exact obsidian/gold scrims
+ * - Living sweeping GoldenParticleWave ribbon across the lower marble floor
+ * - Interactive glowing BEHO icon with orbiting gold halo & tap burst + wordmark lockup
+ * - Auto-sliding two-line editorial headlines, shimmering gold accent bar, full description copy,
+ *   clickable 44px touch-friendly gold progress bars, and horizontal thumb-swipe gesture support
+ */
+export const MobileAuthStage: React.FC<CinematicAuthStageProps> = ({
+  activeSlideIndex,
+  onSelectSlide,
+}) => {
+  const [internalIndex, setInternalIndex] = useState(0);
+  const [logoBurst, setLogoBurst] = useState(false);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
+
+  const slideIndex = typeof activeSlideIndex === 'number' ? activeSlideIndex : internalIndex;
+  const setSlideIndex = (next: number) => {
+    const total = SHOWROOM_EDITORIAL_SLIDES.length;
+    const normalized = ((next % total) + total) % total;
+    if (onSelectSlide) {
+      onSelectSlide(normalized);
+    } else {
+      setInternalIndex(normalized);
+    }
+  };
+
+  useEffect(() => {
+    if (typeof activeSlideIndex === 'number') return;
+    const timer = window.setInterval(() => {
+      setInternalIndex((prev) => (prev + 1) % SHOWROOM_EDITORIAL_SLIDES.length);
+    }, 5200);
+    return () => window.clearInterval(timer);
+  }, [activeSlideIndex]);
+
+  const currentSlide =
+    SHOWROOM_EDITORIAL_SLIDES[slideIndex % SHOWROOM_EDITORIAL_SLIDES.length];
+
+  const triggerLogoGlow = () => {
+    setLogoBurst(true);
+    window.setTimeout(() => setLogoBurst(false), 750);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLElement>) => {
+    setTouchStartX(e.touches[0]?.clientX ?? null);
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLElement>) => {
+    if (touchStartX === null) return;
+    const endX = e.changedTouches[0]?.clientX;
+    setTouchStartX(null);
+    if (typeof endX !== 'number') return;
+    const delta = endX - touchStartX;
+    if (Math.abs(delta) < 36) return;
+    if (delta < 0) {
+      setSlideIndex(slideIndex + 1);
+    } else {
+      setSlideIndex(slideIndex - 1);
+    }
+  };
+
+  return (
+    <section
+      aria-label="BEHO Global Luxury Showroom Showcase"
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="relative lg:hidden w-full overflow-hidden bg-[#050506] select-none"
+    >
+      {/* Full-Bleed Breathing Black-and-Gold Marble Showroom Backdrop */}
+      <div
+        aria-hidden="true"
+        className="beho-auth-stage-reveal absolute inset-0 pointer-events-none overflow-hidden"
+      >
+        <img
+          src={showroomBackdrop}
+          alt=""
+          decoding="async"
+          className="beho-showroom-breathe absolute inset-0 w-[142%] sm:w-[122%] max-w-none h-full object-cover object-[24%_center] sm:object-left opacity-90"
+        />
+
+        {/* Exact Color-Balancing Obsidian Left/Right Scrim */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(96deg, rgba(4,4,5,0.94) 0%, rgba(5,5,6,0.74) 44%, rgba(5,5,6,0.34) 76%, rgba(5,5,6,0.52) 100%)',
+          }}
+        />
+        {/* Smooth Top Vignette + Seamless Bottom Melt into #070605 Sign-In Canvas */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(4,4,5,0.58) 0%, rgba(5,5,6,0.14) 30%, rgba(7,6,5,0.58) 74%, #070605 100%)',
+          }}
+        />
+        {/* Warm Chandelier Golden Ambient Reflection */}
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(65% 55% at 78% 28%, rgba(238,188,82,0.16) 0%, rgba(0,0,0,0) 70%)',
+          }}
+        />
+      </div>
+
+      {/* Living Sweeping Luminous Golden Particle Wave Ribbon Across Mobile Marble Floor */}
+      <GoldenParticleWave
+        variant="left-ribbon"
+        className="absolute inset-0 w-full h-full z-[3] opacity-90"
+      />
+
+      {/* Subtle Horizontal Architectural Gold Hairline Seam Where Showroom Merges Into Obsidian Panel */}
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-[#e5be57]/30 to-transparent z-[4] pointer-events-none"
+      />
+
+      {/* Foreground Brand Lockup + Complete Auto-Sliding Editorial Story */}
+      <div className="relative z-10 w-full max-w-[460px] mx-auto px-5 sm:px-7 pt-6 pb-14 sm:pt-8 sm:pb-16 flex flex-col">
+        {/* Top Glowing & Interactive Official BEHO Brand Lockup */}
+        <button
+          type="button"
+          onClick={triggerLogoGlow}
+          aria-label="BEHO Global — Shop, Explore, Experience"
+          className="relative inline-flex items-center gap-3.5 w-fit min-h-[44px] group cursor-pointer focus:outline-none rounded-2xl"
+        >
+          <span className="relative flex items-center justify-center shrink-0">
+            <span
+              aria-hidden="true"
+              className={`beho-icon-aura pointer-events-none absolute -inset-3 rounded-full blur-lg transition-transform duration-500 ${
+                logoBurst ? 'scale-150 opacity-100' : 'group-active:scale-125'
+              }`}
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(246, 206, 108, 0.56) 0%, rgba(212, 152, 42, 0.18) 54%, rgba(0,0,0,0) 76%)',
+              }}
+            />
+            <span
+              aria-hidden="true"
+              className="beho-ring-orbit pointer-events-none absolute -inset-1 rounded-[14px] border border-[#f0c96a]/35"
+            />
+            <BehoIcon
+              className={`beho-icon-float relative z-10 w-12 h-12 sm:w-14 sm:h-14 shrink-0 transition-transform duration-300 ${
+                logoBurst ? 'scale-110' : 'group-active:scale-105'
+              } drop-shadow-[0_0_20px_rgba(235,186,74,0.52)]`}
+            />
+          </span>
+
+          <div className="relative">
+            <BehoWordmark
+              size="lg"
+              showTagline={true}
+              taglineText="Shop · Explore · Experience"
+              className="text-left drop-shadow-[0_4px_18px_rgba(229,190,87,0.18)]"
+            />
+          </div>
+        </button>
+
+        {/* Complete Sliding Editorial Headline + Shimmering Gold Accent Bar + Full Description */}
+        <div className="mt-7 sm:mt-8 max-w-[390px]">
+          <div key={currentSlide.id} className="beho-slide-copy-enter">
+            <h1
+              className="font-['Outfit'] text-[30px] sm:text-[36px] font-bold tracking-[-0.025em] leading-[1.07] text-white"
+              style={{ textShadow: '0 4px 24px rgba(0, 0, 0, 0.72)' }}
+            >
+              {currentSlide.headlineTop}
+              <br />
+              {currentSlide.headlineBottom}
+            </h1>
+
+            {/* Signature Animated Luminous Warm Gold Accent Bar */}
+            <div className="relative mt-4 w-[52px] h-[3px] rounded-full overflow-hidden bg-gradient-to-r from-[#dfb14c] via-[#f7dc8c] to-[#d9a63c] shadow-[0_0_14px_rgba(235,186,74,0.68)]">
+              <span
+                aria-hidden="true"
+                className="beho-glass-sheen absolute inset-y-0 w-9 bg-gradient-to-r from-transparent via-white/85 to-transparent"
+              />
+            </div>
+
+            <p
+              className="mt-3.5 text-[14px] sm:text-[15px] leading-[1.5] text-white/90 font-normal"
+              style={{ textShadow: '0 2px 16px rgba(0, 0, 0, 0.76)' }}
+            >
+              {currentSlide.description}
+            </p>
+          </div>
+
+          {/* Interactive 44px Touch-Friendly Gold Slide Progress Indicators */}
+          <div
+            role="tablist"
+            aria-label="Platform highlights"
+            className="mt-3 -ml-1 flex items-center gap-1.5"
+          >
+            {SHOWROOM_EDITORIAL_SLIDES.map((slide, idx) => {
+              const isActive = idx === slideIndex;
+              return (
+                <button
+                  key={slide.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-label={`Highlight ${idx + 1}: ${slide.headlineTop} ${slide.headlineBottom}`}
+                  onClick={() => setSlideIndex(idx)}
+                  className="group min-h-[44px] px-1 flex items-center cursor-pointer focus:outline-none"
+                >
+                  <span
+                    className={`relative block h-[3px] rounded-full overflow-hidden transition-all duration-300 ${
+                      isActive
+                        ? 'w-11 bg-white/22'
+                        : 'w-5 bg-white/24 group-hover:bg-white/45'
+                    }`}
+                  >
+                    {isActive && (
+                      <span
+                        key={slide.id}
+                        className="beho-slide-progress block h-full w-full rounded-full bg-gradient-to-r from-[#d4a442] via-[#fff2be] to-[#d4a442] shadow-[0_0_10px_rgba(235,186,74,0.85)]"
+                      />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+

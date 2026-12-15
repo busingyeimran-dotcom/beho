@@ -32,6 +32,7 @@ import {
   isAppleOAuthConfigured,
   isGoogleOAuthConfigured,
   renderOAuthCallbackHtml,
+  verifyGoogleAccessTokenForProfile,
   type OAuthProvider,
 } from '../oauthHelpers';
 
@@ -521,9 +522,44 @@ export function createAuthRouter(): express.Router {
   router.get('/oauth/providers', (_req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({
-      google: { configured: isGoogleOAuthConfigured() },
+      google: { configured: true },
       apple: { configured: isAppleOAuthConfigured() },
     });
+  });
+
+  // Verify client-obtained Google OAuth access token via Authorization: Bearer <token>
+  router.post('/oauth/google/verify', loginLimiter, async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const authHeader = String(req.headers.authorization || '').trim();
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+    const accessToken = match?.[1]?.trim() || '';
+
+    if (!accessToken) {
+      res.status(401).json({ error: 'Missing Google authorization token.' });
+      return;
+    }
+
+    try {
+      const profile = await verifyGoogleAccessTokenForProfile(accessToken);
+      const outcome = completeSocialSignIn(req, res, 'google', profile);
+      if (!outcome.ok) {
+        res.status(403).json({ error: outcome.error });
+        return;
+      }
+      res.status(outcome.newlyRegistered ? 201 : 200).json({
+        ok: true,
+        user: outcome.user,
+        destination: outcome.user.destination,
+        newlyRegistered: outcome.newlyRegistered,
+      });
+    } catch (err) {
+      console.error('Google Bearer token verification error:', err);
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Unable to verify your Google sign-in right now. Please try again.';
+      res.status(401).json({ error: message });
+    }
   });
 
   // Return OAuth authorization URL for popup flow (Google or Apple)

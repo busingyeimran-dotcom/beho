@@ -48,12 +48,14 @@ export async function apiRequest<T>(
   options: {
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
     body?: unknown;
+    headers?: Record<string, string>;
     signal?: AbortSignal;
   } = {}
 ): Promise<T> {
   const method = options.method || 'GET';
   const headers: Record<string, string> = {
     'X-Requested-With': 'BEHO-Web',
+    ...(options.headers || {}),
   };
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';

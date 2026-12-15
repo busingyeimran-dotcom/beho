@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiRequest, type AuthUser } from './apiClient';
+import { googleSignOut } from './googleAuth';
 
 interface LoginInput {
   email: string;
@@ -32,6 +33,9 @@ interface AuthContextValue {
   ) => Promise<{ user: AuthUser; destination: string; newlyRegistered?: boolean }>;
   register: (
     input: RegisterInput
+  ) => Promise<{ user: AuthUser; destination: string; newlyRegistered?: boolean }>;
+  loginWithGoogleToken: (
+    accessToken: string
   ) => Promise<{ user: AuthUser; destination: string; newlyRegistered?: boolean }>;
   logout: () => Promise<void>;
   changePassword: (
@@ -118,9 +122,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  const loginWithGoogleToken = useCallback(async (accessToken: string) => {
+    const res = await apiRequest<{
+      ok: boolean;
+      user: AuthUser;
+      destination: string;
+      newlyRegistered?: boolean;
+    }>('/api/auth/oauth/google/verify', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    });
+    setUser(res.user);
+    return {
+      user: res.user,
+      destination: res.destination,
+      newlyRegistered: Boolean(res.newlyRegistered),
+    };
+  }, []);
+
   const logout = useCallback(async () => {
     try {
-      await apiRequest('/api/auth/logout', { method: 'POST' });
+      await Promise.allSettled([
+        apiRequest('/api/auth/logout', { method: 'POST' }),
+        googleSignOut(),
+      ]);
     } finally {
       setUser(null);
     }
@@ -170,6 +197,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       refreshUser,
       login,
       register,
+      loginWithGoogleToken,
       logout,
       changePassword,
       requestReset,
@@ -182,6 +210,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       refreshUser,
       login,
       register,
+      loginWithGoogleToken,
       logout,
       changePassword,
       requestReset,

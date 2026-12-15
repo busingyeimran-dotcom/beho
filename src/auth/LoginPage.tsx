@@ -16,12 +16,15 @@ import {
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
 import { ApiError, ROLE_DESTINATIONS } from './apiClient';
-import { CinematicAuthStage, SHOWROOM_EDITORIAL_SLIDES } from './CinematicAuthStage';
+import { signInWithGooglePopup } from './googleAuth';
+import {
+  CinematicAuthStage,
+  MobileAuthStage,
+  SHOWROOM_EDITORIAL_SLIDES,
+} from './CinematicAuthStage';
 import { GoldenParticleWave } from './GoldenParticleWave';
 import { EarlyAccessPortal } from './EarlyAccessPortal';
-import { BehoIcon, BehoWordmark } from '../components/BehoBrand';
 import { applyClientSeoMeta, navigateToPath } from '../utils/seoRouting';
-import showroomBackdrop from '../assets/images/beho_showroom_backdrop_1797348065058.jpg';
 
 type AuthViewMode = 'signin' | 'register' | 'recovery' | 'force-password';
 type SocialProvider = 'google' | 'apple';
@@ -73,6 +76,7 @@ export const LoginPage: React.FC = () => {
     refreshUser,
     login,
     register,
+    loginWithGoogleToken,
     logout,
     changePassword,
     requestReset,
@@ -242,6 +246,28 @@ export const LoginPage: React.FC = () => {
     setSuccessMsg(null);
     setOauthLoading(provider);
 
+    if (provider === 'google') {
+      try {
+        const { accessToken } = await signInWithGooglePopup();
+        const res = await loginWithGoogleToken(accessToken);
+        if (res.newlyRegistered) {
+          setJustRegistered(true);
+        }
+        routeAuthenticatedUser(res.user);
+      } catch (err) {
+        const message =
+          err instanceof ApiError
+            ? err.message
+            : err instanceof Error
+            ? err.message
+            : 'Unable to complete Google sign-in right now. Please try again.';
+        setErrorMsg(message);
+      } finally {
+        setOauthLoading(null);
+      }
+      return;
+    }
+
     try {
       const response = await fetch(`/api/auth/oauth/${provider}/url`, {
         method: 'GET',
@@ -255,10 +281,7 @@ export const LoginPage: React.FC = () => {
 
       if (!response.ok || !data.url) {
         setOauthLoading(null);
-        setErrorMsg(
-          data.error ||
-            `Unable to start ${provider === 'google' ? 'Google' : 'Apple'} sign-in right now.`
-        );
+        setErrorMsg(data.error || 'Unable to start Apple sign-in right now.');
         return;
       }
 
@@ -276,9 +299,7 @@ export const LoginPage: React.FC = () => {
       if (!popup) {
         setOauthLoading(null);
         setErrorMsg(
-          `Popups are blocked in your browser. Please allow popups to continue with ${
-            provider === 'google' ? 'Google' : 'Apple'
-          }.`
+          'Popups are blocked in your browser. Please allow popups to continue with Apple.'
         );
         return;
       }
@@ -298,9 +319,7 @@ export const LoginPage: React.FC = () => {
       }, 500);
     } catch {
       setOauthLoading(null);
-      setErrorMsg(
-        `Unable to reach ${provider === 'google' ? 'Google' : 'Apple'} sign-in. Please try again.`
-      );
+      setErrorMsg('Unable to reach Apple sign-in. Please try again.');
     }
   };
 
@@ -463,8 +482,6 @@ export const LoginPage: React.FC = () => {
   }
 
   const isPrimaryAuthTabs = mode === 'signin' || mode === 'register';
-  const currentMobileSlide =
-    SHOWROOM_EDITORIAL_SLIDES[slideIndex % SHOWROOM_EDITORIAL_SLIDES.length];
 
   const eyebrowLabel =
     mode === 'register'
@@ -538,9 +555,12 @@ export const LoginPage: React.FC = () => {
       {/* Desktop Left Living Luxury Showroom Showcase (59.5%) */}
       <CinematicAuthStage activeSlideIndex={slideIndex} onSelectSlide={setSlideIndex} />
 
-      {/* Right Warm Smoked-Obsidian Panel (40.5% on desktop, full width on mobile) */}
+      {/* Mobile & Tablet Full-Bleed Living Luxury Showroom Showcase (100% parity with desktop stage) */}
+      <MobileAuthStage activeSlideIndex={slideIndex} onSelectSlide={setSlideIndex} />
+
+      {/* Right Warm Smoked-Obsidian Panel (40.5% on desktop, seamlessly merged below showroom on mobile) */}
       <main
-        className="relative flex-1 lg:w-[40.5%] min-h-screen flex flex-col items-center justify-center px-5 sm:px-8 lg:px-10 xl:px-12 py-6 lg:py-8 overflow-hidden"
+        className="relative flex-1 lg:w-[40.5%] lg:min-h-screen flex flex-col items-center justify-start lg:justify-center px-4 sm:px-8 lg:px-10 xl:px-12 pt-0 pb-10 lg:py-8 overflow-x-clip lg:overflow-hidden"
         style={{
           background:
             'radial-gradient(75% 55% at 50% 48%, #18130d 0%, #0d0b08 55%, #070605 100%)',
@@ -566,63 +586,11 @@ export const LoginPage: React.FC = () => {
           className="absolute inset-0 w-full h-full z-[1]"
         />
 
-        {/* Mobile Luxury Showroom Header Strip (Pure Animated Showcase — No Marketplace Exit) */}
-        <div className="lg:hidden relative w-full max-w-[420px] rounded-2xl overflow-hidden mb-5 border border-[#d8ab4c]/30 bg-[#080706]">
-          <div className="relative h-36 w-full overflow-hidden">
-            <img
-              src={showroomBackdrop}
-              alt=""
-              decoding="async"
-              className="beho-showroom-breathe w-[155%] max-w-none h-full object-cover object-left opacity-85"
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(90deg, rgba(5,5,6,0.92) 0%, rgba(5,5,6,0.52) 55%, rgba(5,5,6,0.18) 100%)',
-              }}
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(5,5,6,0.2) 0%, rgba(8,7,6,0.94) 100%)',
-              }}
-            />
-            <div className="relative z-10 h-full flex flex-col justify-between p-4">
-              <div className="inline-flex items-center gap-2.5 w-fit">
-                <span className="relative flex items-center justify-center">
-                  <span
-                    aria-hidden="true"
-                    className="beho-icon-aura absolute -inset-2 rounded-full blur-md pointer-events-none"
-                    style={{
-                      background:
-                        'radial-gradient(circle, rgba(246, 206, 108, 0.5) 0%, rgba(0,0,0,0) 70%)',
-                    }}
-                  />
-                  <BehoIcon className="beho-icon-float relative z-10 w-9 h-9 shrink-0 drop-shadow-[0_0_16px_rgba(235,186,74,0.45)]" />
-                </span>
-                <BehoWordmark
-                  size="md"
-                  showTagline={true}
-                  taglineText="Shop · Explore · Experience"
-                />
-              </div>
-              <div key={currentMobileSlide.id} className="beho-slide-copy-enter">
-                <p className="font-['Outfit'] text-[17px] font-bold tracking-tight text-white leading-tight">
-                  {currentMobileSlide.headlineTop} {currentMobileSlide.headlineBottom}
-                </p>
-                <div className="w-9 h-[2px] rounded-full bg-gradient-to-r from-[#dfb14c] via-[#fff0b8] to-[#cfa03d] mt-1.5" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Center Sculpted Interactive Gold-Rimmed Smoked-Glass Card */}
+        {/* Center Sculpted Interactive Gold-Rimmed Smoked-Glass Card (lifts smoothly onto showroom seam on mobile) */}
         <div
           onMouseMove={handleCardMouseMove}
           onMouseLeave={handleCardMouseLeave}
-          className="relative z-10 w-full max-w-[420px] beho-auth-fade-rise"
+          className="relative z-10 w-full max-w-[420px] -mt-8 sm:-mt-9 lg:mt-0 beho-auth-fade-rise"
         >
           {/* Outer Soft Breathing Warm Gold Ambient Halo Behind Card Bottom Edge */}
           <div
@@ -736,7 +704,7 @@ export const LoginPage: React.FC = () => {
                     aria-selected={mode === 'signin'}
                     aria-controls="beho-panel-login"
                     onClick={() => switchMode('signin')}
-                    className={`relative pb-3 pt-1 text-[14.5px] font-['Outfit'] font-semibold tracking-[0.015em] whitespace-nowrap transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:text-[#f6dc90] ${
+                    className={`relative min-h-[44px] pb-3 pt-1.5 text-[14.5px] font-['Outfit'] font-semibold tracking-[0.015em] whitespace-nowrap transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:text-[#f6dc90] ${
                       mode === 'signin'
                         ? 'text-white'
                         : 'text-white/45 hover:text-white/82'
@@ -751,7 +719,7 @@ export const LoginPage: React.FC = () => {
                     aria-selected={mode === 'register'}
                     aria-controls="beho-panel-signup"
                     onClick={() => switchMode('register')}
-                    className={`relative pb-3 pt-1 text-[14.5px] font-['Outfit'] font-semibold tracking-[0.015em] whitespace-nowrap transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:text-[#f6dc90] ${
+                    className={`relative min-h-[44px] pb-3 pt-1.5 text-[14.5px] font-['Outfit'] font-semibold tracking-[0.015em] whitespace-nowrap transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:text-[#f6dc90] ${
                       mode === 'register'
                         ? 'text-white'
                         : 'text-white/45 hover:text-white/82'

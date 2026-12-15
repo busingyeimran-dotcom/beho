@@ -52,18 +52,30 @@ export function getOAuthRedirectUri(provider: OAuthProvider): string {
 }
 
 export function isGoogleOAuthConfigured(): boolean {
-  return Boolean(process.env['GOOGLE_CLIENT_ID'] && process.env['GOOGLE_CLIENT_SECRET']);
+  const clientId = (process.env['GOOGLE_CLIENT_ID'] || '').trim();
+  const clientSecret = (process.env['GOOGLE_CLIENT_SECRET'] || '').trim();
+  return Boolean(
+    clientId &&
+      clientSecret &&
+      clientId.endsWith('.apps.googleusercontent.com') &&
+      !/\s/.test(clientId)
+  );
 }
 
 export function isAppleOAuthConfigured(): boolean {
-  const clientId = process.env['APPLE_CLIENT_ID'];
-  const directSecret = process.env['APPLE_CLIENT_SECRET'];
+  const clientId = (process.env['APPLE_CLIENT_ID'] || '').trim();
+  const directSecret = (process.env['APPLE_CLIENT_SECRET'] || '').trim();
   const hasSigningKey = Boolean(
     process.env['APPLE_TEAM_ID'] &&
       process.env['APPLE_KEY_ID'] &&
       process.env['APPLE_PRIVATE_KEY']
   );
-  return Boolean(clientId && (directSecret || hasSigningKey));
+  return Boolean(
+    clientId &&
+      clientId.includes('.') &&
+      !/\s/.test(clientId) &&
+      (directSecret || hasSigningKey)
+  );
 }
 
 function sha256Hex(value: string): string {
@@ -298,14 +310,57 @@ async function verifyAppleIdToken(
   };
 }
 
+export async function verifyGoogleAccessTokenForProfile(
+  accessToken: string
+): Promise<{ email: string; fullName: string }> {
+  const trimmed = accessToken.trim();
+  if (!trimmed || trimmed.length < 20 || /\s/.test(trimmed)) {
+    throw new Error('Invalid Google authorization token.');
+  }
+
+  const userResp = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    headers: {
+      Authorization: `Bearer ${trimmed}`,
+      Accept: 'application/json',
+    },
+  });
+
+  if (!userResp.ok) {
+    throw new Error('Google authorization token could not be verified. Please sign in again.');
+  }
+
+  const profile = (await userResp.json()) as {
+    email?: string;
+    email_verified?: boolean;
+    name?: string;
+    given_name?: string;
+    family_name?: string;
+  };
+
+  if (!profile.email) {
+    throw new Error('Google did not return a verified email address.');
+  }
+  if (profile.email_verified === false) {
+    throw new Error('Please verify your Google email address before signing in.');
+  }
+
+  const email = profile.email.trim().toLowerCase();
+  const fullName =
+    (profile.name || `${profile.given_name || ''} ${profile.family_name || ''}`).trim() ||
+    email.split('@')[0] ||
+    'BEHO Member';
+
+  return { email, fullName: fullName.slice(0, 120) };
+}
+
 export async function exchangeGoogleCodeForProfile(
   code: string,
   codeVerifier?: string
 ): Promise<{ email: string; fullName: string }> {
   const body = new URLSearchParams({
     grant_type: 'authorization_code',
-    client_id: process.env['GOOGLE_CLIENT_ID'] || '',
-    client_secret: process.env['GOOGLE_CLIENT_SECRET'] || '',
+    client_id: (process.env['GOOGLE_CLIENT_ID'] || '').trim(),
+    client_secret: (process.env['GOOGLE_CLIENT_SECRET'] || '').trim(),
     code,
     redirect_uri: getOAuthRedirectUri('google'),
   });
@@ -331,34 +386,7 @@ export async function exchangeGoogleCodeForProfile(
     throw new Error(tokenData.error_description || tokenData.error || 'Google token exchange failed.');
   }
 
-  const userResp = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-    headers: {
-      Authorization: `Bearer ${tokenData.access_token}`,
-      Accept: 'application/json',
-    },
-  });
-  const profile = (await userResp.json()) as {
-    email?: string;
-    email_verified?: boolean;
-    name?: string;
-    given_name?: string;
-    family_name?: string;
-  };
-
-  if (!userResp.ok || !profile.email) {
-    throw new Error('Google did not return a verified email address.');
-  }
-  if (profile.email_verified === false) {
-    throw new Error('Please verify your Google email address before signing in.');
-  }
-
-  const email = profile.email.trim().toLowerCase();
-  const fullName =
-    (profile.name || `${profile.given_name || ''} ${profile.family_name || ''}`).trim() ||
-    email.split('@')[0] ||
-    'BEHO Member';
-
-  return { email, fullName: fullName.slice(0, 120) };
+  return verifyGoogleAccessTokenForProfile(tokenData.access_token);
 }
 
 export async function exchangeAppleCodeForProfile(
@@ -423,7 +451,9 @@ export function completeSocialSignIn(
   res: Response,
   provider: OAuthProvider,
   profile: { email: string; fullName: string }
-): { ok: true; user: AuthenticatedUser } | { ok: false; error: string } {
+):
+  | { ok: true; user: AuthenticatedUser; newlyRegistered: boolean }
+  | { ok: false; error: string } {
   const db = getPlatformDb();
   const email = profile.email.trim().toLowerCase();
   const nowIso = new Date().toISOString();
@@ -465,7 +495,7 @@ export function completeSocialSignIn(
       req,
     });
 
-    return { ok: true, user: authUser };
+    return { ok: true, user: authUser, newlyRegistered: false };
   }
 
   const regSetting = db
@@ -504,7 +534,7 @@ export function completeSocialSignIn(
     req,
   });
 
-  return { ok: true, user: authUser };
+  return { ok: true, user: authUser, newlyRegistered: true };
 }
 
 export function getStateNonceFromRequest(req: Request): string | undefined {
