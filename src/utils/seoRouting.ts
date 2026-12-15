@@ -217,16 +217,36 @@ export function parsePublicPathname(rawPathname: string): ParsedSeoRoute {
     return { kind: 'showrooms' };
   }
   const lowerPath = pathname.toLowerCase();
-  if (lowerPath === '/login' || lowerPath.startsWith('/login/')) {
+  if (
+    lowerPath === '/login' ||
+    lowerPath.startsWith('/login/') ||
+    lowerPath === '/signin' ||
+    lowerPath === '/staff'
+  ) {
     return { kind: 'login' };
   }
-  if (lowerPath === '/admin' || lowerPath.startsWith('/admin/')) {
+  if (
+    lowerPath === '/admin' ||
+    lowerPath.startsWith('/admin/') ||
+    lowerPath === '/super-admin' ||
+    lowerPath.startsWith('/super-admin/')
+  ) {
     return { kind: 'admin' };
   }
-  if (lowerPath === '/technical' || lowerPath.startsWith('/technical/')) {
+  if (
+    lowerPath === '/technical' ||
+    lowerPath.startsWith('/technical/') ||
+    lowerPath === '/tech' ||
+    lowerPath.startsWith('/tech/')
+  ) {
     return { kind: 'technical' };
   }
-  if (lowerPath === '/quality' || lowerPath.startsWith('/quality/')) {
+  if (
+    lowerPath === '/quality' ||
+    lowerPath.startsWith('/quality/') ||
+    lowerPath === '/qa' ||
+    lowerPath.startsWith('/qa/')
+  ) {
     return { kind: 'quality' };
   }
 

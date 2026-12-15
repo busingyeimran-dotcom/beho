@@ -2,18 +2,25 @@ import crypto from 'node:crypto';
 import express, { type Request, type Response } from 'express';
 import { getPlatformDb, type DbUserRow } from '../db';
 import {
-  AUTH_COOKIE_NAME,
   clearAuthCookies,
   createRateLimiter,
   createSessionForUser,
+  extractSessionTokenFromRequest,
   generateRandomToken,
+  getStaffAccountDefinitionByEmail,
   hashPassword,
   hashToken,
+  INTERNAL_STAFF_ACCOUNTS,
+  isFounderMarketplaceEmail,
   logAudit,
-  parseCookies,
   requireAuth,
+  resolveConfiguredFounderPassword,
+  resolveConfiguredStaffEmail,
+  resolveConfiguredStaffPassword,
   resolveSessionFromRequest,
   revokeSessionByToken,
+  ROLE_DESTINATIONS,
+  timingSafeStringEqual,
   toAuthenticatedUser,
   validatePasswordStrength,
   verifyPassword,
@@ -77,6 +84,130 @@ export function createAuthRouter(): express.Router {
     });
   });
 
+  // Check whether any internal staff account still requires one-time first-run password activation
+  // (Only returns accounts when no server env secret is configured AND password_claimed = 0)
+  router.get('/staff-setup-status', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const db = getPlatformDb();
+    const unclaimedStaff: Array<{
+      email: string;
+      role: string;
+      portalLabel: string;
+      destination: string;
+    }> = [];
+
+    for (const def of INTERNAL_STAFF_ACCOUNTS) {
+      if (resolveConfiguredStaffPassword(def.role)) continue;
+      const staffEmail = resolveConfiguredStaffEmail(def);
+      const row = db
+        .prepare(
+          `SELECT id, email, role, password_claimed FROM users
+           WHERE LOWER(email) = LOWER(?) OR LOWER(email) = LOWER(?)
+           LIMIT 1`
+        )
+        .get(staffEmail, def.defaultEmail) as
+        | { id: string; email: string; role: string; password_claimed?: number }
+        | undefined;
+      if (row && Number(row.password_claimed ?? 1) === 0) {
+        unclaimedStaff.push({
+          email: row.email,
+          role: row.role,
+          portalLabel: def.portalLabel,
+          destination: ROLE_DESTINATIONS[def.role],
+        });
+      }
+    }
+
+    res.status(200).json({
+      ok: true,
+      unclaimedStaff,
+    });
+  });
+
+  // One-time atomic first-run password claim for unclaimed staff accounts (locked immediately once claimed or when env secret is set)
+  router.post('/staff-claim', loginLimiter, (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const newPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+    const rememberMe = req.body?.rememberMe !== false;
+
+    const staffDef = getStaffAccountDefinitionByEmail(rawEmail);
+    if (!staffDef) {
+      res.status(400).json({ error: 'Please select a valid BEHO staff account.' });
+      return;
+    }
+
+    if (resolveConfiguredStaffPassword(staffDef.role)) {
+      res.status(409).json({
+        error: 'This staff account is managed by server secrets. Please sign in with your configured password.',
+      });
+      return;
+    }
+
+    const strengthErr = validatePasswordStrength(newPassword);
+    if (strengthErr) {
+      res.status(400).json({ error: strengthErr });
+      return;
+    }
+
+    const db = getPlatformDb();
+    const staffEmail = resolveConfiguredStaffEmail(staffDef);
+    const existing = db
+      .prepare(
+        `SELECT * FROM users
+         WHERE LOWER(email) = LOWER(?) OR LOWER(email) = LOWER(?)
+         LIMIT 1`
+      )
+      .get(staffEmail, staffDef.defaultEmail) as unknown as DbUserRow | undefined;
+
+    if (!existing) {
+      res.status(404).json({ error: 'Staff account record not found.' });
+      return;
+    }
+
+    const { hash, salt } = hashPassword(newPassword);
+    const nowIso = new Date().toISOString();
+
+    // Atomic one-time claim: succeeds ONLY if password_claimed = 0
+    const updateResult = db
+      .prepare(
+        `UPDATE users
+         SET password_hash = ?, password_salt = ?, password_claimed = 1, must_change_password = 0,
+             last_login_at = ?, updated_at = ?, login_count = COALESCE(login_count, 0) + 1
+         WHERE id = ? AND password_claimed = 0`
+      )
+      .run(hash, salt, nowIso, nowIso, existing.id);
+
+    if (Number(updateResult.changes || 0) !== 1) {
+      res.status(409).json({
+        error: 'This staff account has already been activated. Please sign in with your password.',
+      });
+      return;
+    }
+
+    const claimedRow = db
+      .prepare(`SELECT * FROM users WHERE id = ? LIMIT 1`)
+      .get(existing.id) as unknown as DbUserRow;
+    const authUser = toAuthenticatedUser(claimedRow);
+    const session = createSessionForUser(req, res, claimedRow.id, rememberMe);
+
+    logAudit({
+      actor: authUser,
+      action: 'auth.staff_account_claimed',
+      targetType: 'user',
+      targetId: claimedRow.id,
+      details: { role: claimedRow.role, email: claimedRow.email },
+      req,
+    });
+
+    res.status(200).json({
+      ok: true,
+      user: authUser,
+      destination: authUser.destination,
+      sessionToken: session.rawToken,
+    });
+  });
+
   // Real login for all 4 roles
   router.post('/login', loginLimiter, (req: Request, res: Response) => {
     const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -89,16 +220,17 @@ export function createAuthRouter(): express.Router {
     }
 
     const db = getPlatformDb();
-    let row = db
+    const foundRow = db
       .prepare(`SELECT * FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`)
       .get(rawEmail) as unknown as DbUserRow | undefined;
 
+    let activeRow: DbUserRow;
     let newlyRegistered = false;
 
     // Accept new Gmail sign-ins directly as saved Early Access customer accounts
     const isGmailAddress =
       rawEmail.endsWith('@gmail.com') || rawEmail.endsWith('@googlemail.com');
-    if (!row && isGmailAddress) {
+    if (!foundRow && isGmailAddress) {
       const regSetting = db
         .prepare(
           `SELECT value FROM platform_settings WHERE key = 'customer_registration_enabled' LIMIT 1`
@@ -132,11 +264,16 @@ export function createAuthRouter(): express.Router {
          VALUES (?, ?, ?, 'CUSTOMER', 'active', ?, ?, 0, NULL, NULL, 'Uganda', 'gmail_quick', 'qualified', 1, ?, ?, ?)`
       ).run(userId, rawEmail, derivedName, hash, salt, createdAt, createdAt, createdAt);
 
-      row = db
+      const insertedRow = db
         .prepare(`SELECT * FROM users WHERE id = ? LIMIT 1`)
-        .get(userId) as unknown as DbUserRow;
+        .get(userId) as unknown as DbUserRow | undefined;
+      if (!insertedRow) {
+        res.status(500).json({ error: 'Unable to complete registration right now. Please try again.' });
+        return;
+      }
+      activeRow = insertedRow;
       newlyRegistered = true;
-    } else if (!row || !verifyPassword(password, row.password_hash, row.password_salt)) {
+    } else if (!foundRow) {
       logAudit({
         action: 'auth.login_failed',
         details: { email: rawEmail },
@@ -144,14 +281,78 @@ export function createAuthRouter(): express.Router {
       });
       res.status(401).json({ error: 'Invalid email address or password.' });
       return;
+    } else {
+      activeRow = foundRow;
+      // For internal staff accounts (and founder override), configured server process.env secrets ALWAYS take precedence
+      const configuredStaffPass =
+        activeRow.role !== 'CUSTOMER' ? resolveConfiguredStaffPassword(activeRow.role) : null;
+      const configuredFounderPass =
+        activeRow.role === 'CUSTOMER' && isFounderMarketplaceEmail(activeRow.email)
+          ? resolveConfiguredFounderPassword()
+          : null;
+      const authoritativeEnvPass = configuredStaffPass || configuredFounderPass;
+
+      let authenticatedByEnvSecret = false;
+      if (authoritativeEnvPass && timingSafeStringEqual(password, authoritativeEnvPass)) {
+        authenticatedByEnvSecret = true;
+        // Keep SQLite hash & claimed flags synced with the authoritative server secret
+        if (
+          !verifyPassword(password, activeRow.password_hash, activeRow.password_salt) ||
+          Number(activeRow.password_claimed ?? 1) === 0 ||
+          activeRow.must_change_password === 1
+        ) {
+          const { hash, salt } = hashPassword(password);
+          const syncIso = new Date().toISOString();
+          db.prepare(
+            `UPDATE users
+             SET password_hash = ?, password_salt = ?, password_claimed = 1, must_change_password = 0, updated_at = ?
+             WHERE id = ?`
+          ).run(hash, salt, syncIso, activeRow.id);
+          activeRow = {
+            ...activeRow,
+            password_hash: hash,
+            password_salt: salt,
+            password_claimed: 1,
+            must_change_password: 0,
+          };
+        }
+      }
+
+      if (!authenticatedByEnvSecret) {
+        // If this is an unclaimed staff account with no env secret configured yet, prompt one-time activation
+        if (
+          activeRow.role !== 'CUSTOMER' &&
+          Number(activeRow.password_claimed ?? 1) === 0 &&
+          !configuredStaffPass
+        ) {
+          res.status(409).json({
+            code: 'STAFF_CLAIM_REQUIRED',
+            staffRole: activeRow.role,
+            email: activeRow.email,
+            error:
+              'This staff portal has not been activated on this server yet. Set your permanent password now to open your dashboard.',
+          });
+          return;
+        }
+
+        if (!verifyPassword(password, activeRow.password_hash, activeRow.password_salt)) {
+          logAudit({
+            action: 'auth.login_failed',
+            details: { email: rawEmail },
+            req,
+          });
+          res.status(401).json({ error: 'Invalid email address or password.' });
+          return;
+        }
+      }
     }
 
-    if (row.status !== 'active') {
+    if (activeRow.status !== 'active') {
       logAudit({
         action: 'auth.login_blocked_suspended',
         targetType: 'user',
-        targetId: row.id,
-        details: { email: row.email },
+        targetId: activeRow.id,
+        details: { email: activeRow.email },
         req,
       });
       res.status(403).json({
@@ -166,24 +367,24 @@ export function createAuthRouter(): express.Router {
         `UPDATE users
          SET last_login_at = ?, updated_at = ?, login_count = COALESCE(login_count, 0) + 1
          WHERE id = ?`
-      ).run(nowIso, nowIso, row.id);
+      ).run(nowIso, nowIso, activeRow.id);
     }
 
     const updatedRow: DbUserRow = {
-      ...row,
+      ...activeRow,
       last_login_at: nowIso,
       updated_at: nowIso,
-      login_count: newlyRegistered ? 1 : Number(row.login_count || 0) + 1,
+      login_count: newlyRegistered ? 1 : Number(activeRow.login_count || 0) + 1,
     };
     const authUser = toAuthenticatedUser(updatedRow);
-    createSessionForUser(req, res, row.id, rememberMe);
+    const session = createSessionForUser(req, res, activeRow.id, rememberMe);
 
     logAudit({
       actor: authUser,
       action: newlyRegistered ? 'auth.early_access_gmail_registered' : 'auth.login_success',
       targetType: 'user',
-      targetId: row.id,
-      details: { role: row.role, rememberMe, newlyRegistered },
+      targetId: activeRow.id,
+      details: { role: activeRow.role, rememberMe, newlyRegistered },
       req,
     });
 
@@ -192,6 +393,7 @@ export function createAuthRouter(): express.Router {
       user: authUser,
       destination: authUser.destination,
       newlyRegistered,
+      sessionToken: session.rawToken,
     });
   });
 
@@ -267,7 +469,7 @@ export function createAuthRouter(): express.Router {
       .get(userId) as unknown as DbUserRow;
     const authUser = toAuthenticatedUser(createdRow);
 
-    createSessionForUser(req, res, userId, true);
+    const session = createSessionForUser(req, res, userId, true);
 
     logAudit({
       actor: authUser,
@@ -282,6 +484,7 @@ export function createAuthRouter(): express.Router {
       ok: true,
       user: authUser,
       destination: authUser.destination,
+      sessionToken: session.rawToken,
     });
   });
 
@@ -292,17 +495,19 @@ export function createAuthRouter(): express.Router {
       res.status(401).json({ error: 'Session expired. Please sign in again.' });
       return;
     }
-    const cookies = parseCookies(req.headers.cookie);
-    revokeSessionByToken(cookies[AUTH_COOKIE_NAME]);
-    createSessionForUser(req, res, session.user.id, session.rememberMe);
-    res.status(200).json({ ok: true, user: session.user });
+    revokeSessionByToken(extractSessionTokenFromRequest(req) || undefined);
+    const nextSession = createSessionForUser(req, res, session.user.id, session.rememberMe);
+    res.status(200).json({
+      ok: true,
+      user: session.user,
+      sessionToken: nextSession.rawToken,
+    });
   });
 
   // Logout and invalidate session in SQLite
   router.post('/logout', (req: Request, res: Response) => {
     const session = resolveSessionFromRequest(req);
-    const cookies = parseCookies(req.headers.cookie);
-    revokeSessionByToken(cookies[AUTH_COOKIE_NAME]);
+    revokeSessionByToken(extractSessionTokenFromRequest(req) || undefined);
     clearAuthCookies(req, res);
 
     if (session) {
@@ -558,6 +763,7 @@ export function createAuthRouter(): express.Router {
         user: outcome.user,
         destination: outcome.user.destination,
         newlyRegistered: outcome.newlyRegistered,
+        sessionToken: outcome.sessionToken,
       });
     } catch (err) {
       console.error('Google Bearer token verification error:', err);

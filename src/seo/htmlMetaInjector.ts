@@ -62,12 +62,20 @@ export function isInternalPortalPath(rawPathname: string): boolean {
   return (
     pathname === '/login' ||
     pathname.startsWith('/login/') ||
+    pathname === '/signin' ||
+    pathname === '/staff' ||
     pathname === '/admin' ||
     pathname.startsWith('/admin/') ||
+    pathname === '/super-admin' ||
+    pathname.startsWith('/super-admin/') ||
     pathname === '/technical' ||
     pathname.startsWith('/technical/') ||
+    pathname === '/tech' ||
+    pathname.startsWith('/tech/') ||
     pathname === '/quality' ||
-    pathname.startsWith('/quality/')
+    pathname.startsWith('/quality/') ||
+    pathname === '/qa' ||
+    pathname.startsWith('/qa/')
   );
 }
 
@@ -75,13 +83,28 @@ function buildInternalPortalMeta(pathname: string): SeoPageMeta {
   const lower = pathname.toLowerCase();
   let title = 'Sign In — BEHO Global';
   let description = 'Sign in to access BEHO Global marketplace, 3D showrooms, and account tools.';
-  if (lower === '/admin' || lower.startsWith('/admin/')) {
+  if (
+    lower === '/admin' ||
+    lower.startsWith('/admin/') ||
+    lower === '/super-admin' ||
+    lower.startsWith('/super-admin/')
+  ) {
     title = 'Executive Administration — BEHO Global';
     description = 'BEHO Global Super Admin governance portal.';
-  } else if (lower === '/technical' || lower.startsWith('/technical/')) {
+  } else if (
+    lower === '/technical' ||
+    lower.startsWith('/technical/') ||
+    lower === '/tech' ||
+    lower.startsWith('/tech/')
+  ) {
     title = 'Technical Operations — BEHO Global';
     description = 'BEHO Global infrastructure, telemetry, and engineering console.';
-  } else if (lower === '/quality' || lower.startsWith('/quality/')) {
+  } else if (
+    lower === '/quality' ||
+    lower.startsWith('/quality/') ||
+    lower === '/qa' ||
+    lower.startsWith('/qa/')
+  ) {
     title = 'Quality Assurance & Trust — BEHO Global';
     description = 'BEHO Global seller verification and catalog quality portal.';
   }

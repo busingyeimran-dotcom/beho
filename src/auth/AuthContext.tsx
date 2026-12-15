@@ -1,5 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { apiRequest, type AuthUser } from './apiClient';
+import {
+  apiRequest,
+  clearSessionToken,
+  setSessionToken,
+  type AuthUser,
+} from './apiClient';
 import { googleSignOut } from './googleAuth';
 
 interface LoginInput {
@@ -34,6 +39,10 @@ interface AuthContextValue {
   register: (
     input: RegisterInput
   ) => Promise<{ user: AuthUser; destination: string; newlyRegistered?: boolean }>;
+  claimStaffAccount: (
+    email: string,
+    password: string
+  ) => Promise<{ user: AuthUser; destination: string }>;
   loginWithGoogleToken: (
     accessToken: string
   ) => Promise<{ user: AuthUser; destination: string; newlyRegistered?: boolean }>;
@@ -57,6 +66,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await apiRequest<{ authenticated: boolean; user: AuthUser | null }>('/api/auth/me');
       const nextUser = res.authenticated && res.user ? res.user : null;
+      if (!nextUser) {
+        clearSessionToken();
+      }
       setUser(nextUser);
       return nextUser;
     } catch {
@@ -75,9 +87,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (!user) return;
     const timer = window.setInterval(() => {
-      void apiRequest('/api/auth/refresh', { method: 'POST' }).catch(() => {
-        void refreshUser();
-      });
+      void apiRequest<{ ok: boolean; user: AuthUser; sessionToken?: string }>('/api/auth/refresh', {
+        method: 'POST',
+      })
+        .then((res) => {
+          if (res.sessionToken) setSessionToken(res.sessionToken);
+        })
+        .catch(() => {
+          void refreshUser();
+        });
     }, 20 * 60 * 1000);
     return () => window.clearInterval(timer);
   }, [user, refreshUser]);
@@ -88,6 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user: AuthUser;
       destination: string;
       newlyRegistered?: boolean;
+      sessionToken?: string;
     }>('/api/auth/login', {
       method: 'POST',
       body: {
@@ -96,6 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         rememberMe: input.rememberMe !== false,
       },
     });
+    if (res.sessionToken) setSessionToken(res.sessionToken);
     setUser(res.user);
     return {
       user: res.user,
@@ -110,15 +130,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user: AuthUser;
       destination: string;
       newlyRegistered?: boolean;
+      sessionToken?: string;
     }>('/api/auth/register', {
       method: 'POST',
       body: input,
     });
+    if (res.sessionToken) setSessionToken(res.sessionToken);
     setUser(res.user);
     return {
       user: res.user,
       destination: res.destination,
       newlyRegistered: res.newlyRegistered !== false,
+    };
+  }, []);
+
+  const claimStaffAccount = useCallback(async (email: string, password: string) => {
+    const res = await apiRequest<{
+      ok: boolean;
+      user: AuthUser;
+      destination: string;
+      sessionToken?: string;
+    }>('/api/auth/staff-claim', {
+      method: 'POST',
+      body: { email, password, rememberMe: true },
+    });
+    if (res.sessionToken) setSessionToken(res.sessionToken);
+    setUser(res.user);
+    return {
+      user: res.user,
+      destination: res.destination,
     };
   }, []);
 
@@ -128,12 +168,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       user: AuthUser;
       destination: string;
       newlyRegistered?: boolean;
+      sessionToken?: string;
     }>('/api/auth/oauth/google/verify', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
     });
+    if (res.sessionToken) setSessionToken(res.sessionToken);
     setUser(res.user);
     return {
       user: res.user,
@@ -149,6 +191,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         googleSignOut(),
       ]);
     } finally {
+      clearSessionToken();
       setUser(null);
     }
   }, []);
@@ -197,6 +240,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       refreshUser,
       login,
       register,
+      claimStaffAccount,
       loginWithGoogleToken,
       logout,
       changePassword,
@@ -210,6 +254,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       refreshUser,
       login,
       register,
+      claimStaffAccount,
       loginWithGoogleToken,
       logout,
       changePassword,

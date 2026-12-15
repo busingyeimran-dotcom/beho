@@ -34,6 +34,32 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   CUSTOMER: 'BEHO Member',
 };
 
+// Optional external API origin for split static-frontend + Node-backend deployments.
+// Empty by default so full-stack deployments (behoglobal.com & AI Studio) use same-origin /api/*.
+const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '')
+  .trim()
+  .replace(/\/+$/, '');
+
+// Server-verified session token held strictly in JS memory (never localStorage or sessionStorage)
+// as a resilient partner to the HttpOnly SameSite=None; Partitioned session cookie.
+let inMemorySessionToken: string | null = null;
+
+export function setSessionToken(token: string | null | undefined): void {
+  if (typeof token === 'string' && token.trim().length > 0) {
+    inMemorySessionToken = token.trim();
+  }
+}
+
+export function clearSessionToken(): void {
+  inMemorySessionToken = null;
+}
+
+export function resolveApiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
+  if (!API_BASE_URL) return path;
+  return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 export class ApiError extends Error {
   status: number;
   payload: Record<string, unknown>;
@@ -60,11 +86,14 @@ export async function apiRequest<T>(
     'X-Requested-With': 'BEHO-Web',
     ...(options.headers || {}),
   };
+  if (inMemorySessionToken && !headers['Authorization'] && !headers['authorization']) {
+    headers['Authorization'] = `Bearer ${inMemorySessionToken}`;
+  }
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(path, {
+  const res = await fetch(resolveApiUrl(path), {
     method,
     credentials: 'include',
     headers,
@@ -72,7 +101,20 @@ export async function apiRequest<T>(
     signal: options.signal,
   });
 
+  const contentType = String(res.headers.get('content-type') || '').toLowerCase();
   const text = await res.text();
+  const looksLikeHtml =
+    contentType.includes('text/html') ||
+    /^\s*<!doctype\s+html|^\s*<html[\s>]/i.test(text);
+
+  if (looksLikeHtml) {
+    throw new ApiError(
+      'Unable to reach the BEHO backend API from this domain. Ensure your Node server (npm start) is serving /api routes or set VITE_API_BASE_URL.',
+      res.status >= 400 ? res.status : 502,
+      { code: 'BACKEND_UNREACHABLE' }
+    );
+  }
+
   let data: Record<string, unknown> = {};
   if (text) {
     try {

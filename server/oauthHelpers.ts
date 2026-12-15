@@ -452,7 +452,7 @@ export function completeSocialSignIn(
   provider: OAuthProvider,
   profile: { email: string; fullName: string }
 ):
-  | { ok: true; user: AuthenticatedUser; newlyRegistered: boolean }
+  | { ok: true; user: AuthenticatedUser; newlyRegistered: boolean; sessionToken: string }
   | { ok: false; error: string } {
   const db = getPlatformDb();
   const email = profile.email.trim().toLowerCase();
@@ -489,7 +489,7 @@ export function completeSocialSignIn(
       login_count: Number(existing.login_count || 0) + 1,
     };
     const authUser = toAuthenticatedUser(updatedRow);
-    createSessionForUser(req, res, existing.id, true);
+    const session = createSessionForUser(req, res, existing.id, true);
 
     logAudit({
       actor: authUser,
@@ -500,7 +500,7 @@ export function completeSocialSignIn(
       req,
     });
 
-    return { ok: true, user: authUser, newlyRegistered: false };
+    return { ok: true, user: authUser, newlyRegistered: false, sessionToken: session.rawToken };
   }
 
   const regSetting = db
@@ -528,7 +528,7 @@ export function completeSocialSignIn(
     .prepare(`SELECT * FROM users WHERE id = ? LIMIT 1`)
     .get(userId) as unknown as DbUserRow;
   const authUser = toAuthenticatedUser(createdRow);
-  createSessionForUser(req, res, userId, true);
+  const session = createSessionForUser(req, res, userId, true);
 
   logAudit({
     actor: authUser,
@@ -539,7 +539,7 @@ export function completeSocialSignIn(
     req,
   });
 
-  return { ok: true, user: authUser, newlyRegistered: true };
+  return { ok: true, user: authUser, newlyRegistered: true, sessionToken: session.rawToken };
 }
 
 export function getStateNonceFromRequest(req: Request): string | undefined {

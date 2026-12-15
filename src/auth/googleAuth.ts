@@ -71,8 +71,9 @@ export async function signInWithGooglePopup(): Promise<GoogleSignInOutcome> {
       );
     }
     if (code === 'auth/unauthorized-domain') {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
       throw new Error(
-        'This preview domain is not yet authorized for Google sign-in. Open the app using its main preview URL and try again.'
+        `Google sign-in is not yet enabled for ${host}. Add ${host} under Firebase Authentication > Settings > Authorized domains, or sign in with your email and password.`
       );
     }
     if (error instanceof Error && error.message) {

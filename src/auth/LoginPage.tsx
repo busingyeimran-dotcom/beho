@@ -15,7 +15,7 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from './AuthContext';
-import { ApiError, ROLE_DESTINATIONS } from './apiClient';
+import { ApiError, apiRequest, resolveApiUrl, ROLE_DESTINATIONS } from './apiClient';
 import { signInWithGooglePopup } from './googleAuth';
 import {
   CinematicAuthStage,
@@ -26,8 +26,15 @@ import { GoldenParticleWave } from './GoldenParticleWave';
 import { EarlyAccessPortal } from './EarlyAccessPortal';
 import { applyClientSeoMeta, navigateToPath } from '../utils/seoRouting';
 
-type AuthViewMode = 'signin' | 'register' | 'recovery' | 'force-password';
+type AuthViewMode = 'signin' | 'register' | 'recovery' | 'force-password' | 'staff-claim';
 type SocialProvider = 'google' | 'apple';
+
+interface UnclaimedStaffAccount {
+  email: string;
+  role: string;
+  portalLabel: string;
+  destination: string;
+}
 
 const COUNTRIES = [
   'Uganda',
@@ -76,6 +83,7 @@ export const LoginPage: React.FC = () => {
     refreshUser,
     login,
     register,
+    claimStaffAccount,
     loginWithGoogleToken,
     logout,
     changePassword,
@@ -129,6 +137,34 @@ export const LoginPage: React.FC = () => {
   const [newStaffPassword, setNewStaffPassword] = useState('');
   const [confirmStaffPassword, setConfirmStaffPassword] = useState('');
   const [showForcePasswords, setShowForcePasswords] = useState(false);
+
+  // First-run staff activation state (only active on fresh deployments without server env secrets)
+  const [unclaimedStaff, setUnclaimedStaff] = useState<UnclaimedStaffAccount[]>([]);
+  const [claimEmail, setClaimEmail] = useState('admin@behoglobal.com');
+  const [claimPassword, setClaimPassword] = useState('');
+  const [claimConfirmPassword, setClaimConfirmPassword] = useState('');
+  const [showClaimPasswords, setShowClaimPasswords] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void apiRequest<{ ok: boolean; unclaimedStaff: UnclaimedStaffAccount[] }>(
+      '/api/auth/staff-setup-status'
+    )
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res.unclaimedStaff) ? res.unclaimedStaff : [];
+        setUnclaimedStaff(list);
+        if (list.length > 0) {
+          setClaimEmail(list[0].email);
+        }
+      })
+      .catch(() => {
+        // Silent — normal deployments with claimed accounts or env secrets need no claim banner
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Auto-rotate platform editorial descriptions on left showcase + mobile header
   useEffect(() => {
@@ -209,6 +245,8 @@ export const LoginPage: React.FC = () => {
           ? 'Recover Password — BEHO Global'
           : mode === 'force-password'
           ? 'Update Security Password — BEHO Global'
+          : mode === 'staff-claim'
+          ? 'Activate Staff Portal — BEHO Global'
           : 'Sign in to BEHO — BEHO Global',
       description:
         'Your world of immersive showrooms awaits. Sign in or register for first-priority access to BEHO Global.',
@@ -269,7 +307,7 @@ export const LoginPage: React.FC = () => {
     }
 
     try {
-      const response = await fetch(`/api/auth/oauth/${provider}/url`, {
+      const response = await fetch(resolveApiUrl(`/api/auth/oauth/${provider}/url`), {
         method: 'GET',
         credentials: 'include',
         headers: {
@@ -348,6 +386,18 @@ export const LoginPage: React.FC = () => {
       }
       routeAuthenticatedUser(res.user);
     } catch (err) {
+      if (err instanceof ApiError && err.payload?.code === 'STAFF_CLAIM_REQUIRED') {
+        const targetEmail =
+          typeof err.payload.email === 'string' ? err.payload.email : trimmedEmail.toLowerCase();
+        setClaimEmail(targetEmail);
+        setClaimPassword('');
+        setClaimConfirmPassword('');
+        setMode('staff-claim');
+        setSuccessMsg(
+          'This staff portal is ready for first-time activation. Set your permanent password below to enter your dashboard.'
+        );
+        return;
+      }
       setErrorMsg(err instanceof ApiError ? err.message : 'Unable to sign in. Please try again.');
     } finally {
       setSubmitting(false);
@@ -454,6 +504,33 @@ export const LoginPage: React.FC = () => {
     }
   };
 
+  const handleStaffClaimSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    const trimmedEmail = claimEmail.trim().toLowerCase();
+    if (!trimmedEmail || !claimPassword) {
+      setErrorMsg('Please choose your staff account and enter a strong password.');
+      return;
+    }
+    if (claimPassword !== claimConfirmPassword) {
+      setErrorMsg('Passwords do not match.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await claimStaffAccount(trimmedEmail, claimPassword);
+      setUnclaimedStaff((prev) => prev.filter((item) => item.email.toLowerCase() !== trimmedEmail));
+      navigateToPath(res.destination || ROLE_DESTINATIONS[res.user.role] || '/admin');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError ? err.message : 'Unable to activate this staff account right now.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleCardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -490,6 +567,8 @@ export const LoginPage: React.FC = () => {
       ? 'ACCOUNT RECOVERY'
       : mode === 'force-password'
       ? 'SECURITY UPDATE'
+      : mode === 'staff-claim'
+      ? 'STAFF PORTAL SETUP'
       : 'WELCOME BACK';
 
   const renderSocialAuthButtons = () => (
@@ -863,6 +942,131 @@ export const LoginPage: React.FC = () => {
                     </>
                   )}
                 </button>
+              </form>
+            ) : mode === 'staff-claim' ? (
+              /* One-Time First-Run Staff Portal Activation (only when no server env secret is set yet) */
+              <form onSubmit={handleStaffClaimSubmit} className="relative z-10 space-y-3.5">
+                <div className="text-center mb-4">
+                  <h2 className="font-['Outfit'] text-[25px] font-semibold tracking-[-0.02em] text-white">
+                    Activate staff portal
+                  </h2>
+                  <p className="text-[12.5px] text-white/72 mt-1.5 leading-relaxed">
+                    Set the permanent password for your BEHO staff role on this deployment. Once activated, this setup form locks permanently.
+                  </p>
+                </div>
+
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className="rounded-[10px] bg-red-500/12 border border-red-400/35 px-3.5 py-2.5 text-xs text-red-200 flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                {successMsg && (
+                  <div
+                    role="status"
+                    className="rounded-[10px] bg-emerald-500/12 border border-emerald-400/35 px-3.5 py-2.5 text-xs text-emerald-200 flex items-start gap-2"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                    <span>{successMsg}</span>
+                  </div>
+                )}
+
+                <div className="relative">
+                  <Mail className="w-[17px] h-[17px] text-[#e4bc5a] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  {unclaimedStaff.length > 0 ? (
+                    <select
+                      aria-label="Staff account to activate"
+                      value={claimEmail}
+                      onChange={(e) => setClaimEmail(e.target.value)}
+                      className="w-full h-[46px] rounded-[10px] bg-[#14120f]/95 border border-white/[0.22] pl-11 pr-4 text-[14px] text-white focus:outline-none focus:border-[#e5be57]/85 transition-colors"
+                    >
+                      {unclaimedStaff.map((staff) => (
+                        <option key={staff.email} value={staff.email} className="bg-[#14120f] text-white">
+                          {staff.email} — {staff.portalLabel}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="email"
+                      value={claimEmail}
+                      onChange={(e) => setClaimEmail(e.target.value)}
+                      required
+                      aria-label="Staff email address"
+                      placeholder="admin@behoglobal.com"
+                      className="w-full h-[46px] rounded-[10px] bg-[#14120f]/95 border border-white/[0.22] pl-11 pr-4 text-[14px] text-white placeholder-white/55 focus:outline-none focus:border-[#e5be57]/85 transition-colors"
+                    />
+                  )}
+                </div>
+
+                <div className="relative">
+                  <KeyRound className="w-[17px] h-[17px] text-white/75 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type={showClaimPasswords ? 'text' : 'password'}
+                    value={claimPassword}
+                    onChange={(e) => setClaimPassword(e.target.value)}
+                    required
+                    aria-label="Permanent staff password"
+                    autoComplete="new-password"
+                    placeholder="Password (10+ chars, upper, lower, number)"
+                    className="w-full h-[46px] rounded-[10px] bg-[#14120f]/95 border border-white/[0.22] pl-11 pr-11 text-[13.5px] text-white placeholder-white/55 focus:outline-none focus:border-[#e5be57]/85 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowClaimPasswords((v) => !v)}
+                    aria-label={showClaimPasswords ? 'Hide passwords' : 'Show passwords'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-2 text-white/75 hover:text-[#e5be57] transition-colors cursor-pointer"
+                  >
+                    {showClaimPasswords ? (
+                      <Eye className="w-[18px] h-[18px]" />
+                    ) : (
+                      <EyeOff className="w-[18px] h-[18px]" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <KeyRound className="w-[17px] h-[17px] text-white/75 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type={showClaimPasswords ? 'text' : 'password'}
+                    value={claimConfirmPassword}
+                    onChange={(e) => setClaimConfirmPassword(e.target.value)}
+                    required
+                    aria-label="Confirm staff password"
+                    autoComplete="new-password"
+                    placeholder="Confirm password"
+                    className="w-full h-[46px] rounded-[10px] bg-[#14120f]/95 border border-white/[0.22] pl-11 pr-4 text-[14px] text-white placeholder-white/55 focus:outline-none focus:border-[#e5be57]/85 transition-colors"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full h-[46px] mt-1 rounded-[10px] bg-gradient-to-r from-[#d4a442] via-[#e9c56a] to-[#cfa03d] text-[#120e07] font-semibold text-[15px] flex items-center justify-center gap-2 shadow-[0_12px_28px_-8px_rgba(229,190,87,0.48)] hover:brightness-105 disabled:opacity-60 transition cursor-pointer"
+                >
+                  {submitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <>
+                      <span>Activate &amp; Open Portal</span>
+                      <ArrowRight className="w-4 h-4 stroke-[2.2]" />
+                    </>
+                  )}
+                </button>
+
+                <div className="pt-1 text-center">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signin')}
+                    className="text-[13px] text-white/75 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Back to sign in
+                  </button>
+                </div>
               </form>
             ) : mode === 'recovery' ? (
               /* Password Recovery View */
@@ -1292,6 +1496,17 @@ export const LoginPage: React.FC = () => {
             className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-[#c89d3e]/65"
           />
         </div>
+
+        {/* Shown ONLY on fresh deployments where internal staff accounts have neither env secrets nor claimed passwords yet */}
+        {unclaimedStaff.length > 0 && mode !== 'staff-claim' && (
+          <button
+            type="button"
+            onClick={() => switchMode('staff-claim')}
+            className="relative z-10 mt-3 text-[12px] text-[#e5be57]/85 hover:text-[#fbe59d] underline underline-offset-4 transition-colors cursor-pointer"
+          >
+            First-time staff portal activation ({unclaimedStaff.length} pending)
+          </button>
+        )}
       </main>
     </div>
   );

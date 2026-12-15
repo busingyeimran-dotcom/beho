@@ -13,12 +13,124 @@ export const ROLE_DESTINATIONS: Record<UserRole, string> = {
   CUSTOMER: '/',
 };
 
+export interface StaffAccountDefinition {
+  defaultEmail: string;
+  role: Exclude<UserRole, 'CUSTOMER'>;
+  fullName: string;
+  portalLabel: string;
+  city: string;
+  country: string;
+  envEmailKeys: string[];
+  envPasswordKeys: string[];
+}
+
+export const INTERNAL_STAFF_ACCOUNTS: StaffAccountDefinition[] = [
+  {
+    defaultEmail: 'admin@behoglobal.com',
+    role: 'SUPER_ADMIN',
+    fullName: 'BEHO Global Administration',
+    portalLabel: 'Executive Administration',
+    city: 'Kampala',
+    country: 'Uganda',
+    envEmailKeys: ['BEHO_ADMIN_EMAIL', 'BEHO_SUPER_ADMIN_EMAIL'],
+    envPasswordKeys: [
+      'BEHO_INIT_ADMIN_PASSWORD',
+      'BEHO_ADMIN_PASSWORD',
+      'BEHO_SEED_SUPER_ADMIN_PASSWORD',
+      'SUPER_ADMIN_PASSWORD',
+      'ADMIN_PASSWORD',
+    ],
+  },
+  {
+    defaultEmail: 'technical@behoglobal.com',
+    role: 'TECHNICAL_ADMIN',
+    fullName: 'BEHO Technical Operations',
+    portalLabel: 'Technical Operations',
+    city: 'Kampala',
+    country: 'Uganda',
+    envEmailKeys: ['BEHO_TECHNICAL_EMAIL', 'BEHO_TECH_ADMIN_EMAIL'],
+    envPasswordKeys: [
+      'BEHO_INIT_TECHNICAL_PASSWORD',
+      'BEHO_TECHNICAL_PASSWORD',
+      'BEHO_SEED_TECH_ADMIN_PASSWORD',
+      'TECHNICAL_ADMIN_PASSWORD',
+      'TECHNICAL_PASSWORD',
+      'TECH_ADMIN_PASSWORD',
+    ],
+  },
+  {
+    defaultEmail: 'qa@behoglobal.com',
+    role: 'QA_ADMIN',
+    fullName: 'BEHO Quality Assurance & Verification',
+    portalLabel: 'Quality Assurance & Trust',
+    city: 'Kampala',
+    country: 'Uganda',
+    envEmailKeys: ['BEHO_QA_EMAIL', 'BEHO_QA_ADMIN_EMAIL'],
+    envPasswordKeys: [
+      'BEHO_INIT_QA_PASSWORD',
+      'BEHO_QA_PASSWORD',
+      'BEHO_SEED_QA_ADMIN_PASSWORD',
+      'QA_ADMIN_PASSWORD',
+      'QA_PASSWORD',
+    ],
+  },
+];
+
+export function resolveConfiguredStaffEmail(def: StaffAccountDefinition): string {
+  for (const key of def.envEmailKeys) {
+    const val = (process.env[key] || '').trim().toLowerCase();
+    if (val && val.includes('@')) return val;
+  }
+  return def.defaultEmail;
+}
+
+export function resolveConfiguredStaffPassword(role: UserRole): string | null {
+  if (role === 'CUSTOMER') return null;
+  const def = INTERNAL_STAFF_ACCOUNTS.find((item) => item.role === role);
+  if (!def) return null;
+  for (const key of def.envPasswordKeys) {
+    const val = (process.env[key] || '').trim();
+    if (val.length > 0) return val;
+  }
+  return null;
+}
+
+export function getStaffAccountDefinitionByRole(role: UserRole): StaffAccountDefinition | null {
+  return INTERNAL_STAFF_ACCOUNTS.find((item) => item.role === role) || null;
+}
+
+export function getStaffAccountDefinitionByEmail(email: string): StaffAccountDefinition | null {
+  const normalized = email.trim().toLowerCase();
+  return (
+    INTERNAL_STAFF_ACCOUNTS.find(
+      (item) =>
+        item.defaultEmail.toLowerCase() === normalized ||
+        resolveConfiguredStaffEmail(item) === normalized
+    ) || null
+  );
+}
+
 export function getFounderPreviewEmail(): string {
   return (process.env.BEHO_FOUNDER_PREVIEW_EMAIL || 'me@gmail.com').trim().toLowerCase();
 }
 
+export function resolveConfiguredFounderPassword(): string | null {
+  const explicit = (
+    process.env.BEHO_FOUNDER_PREVIEW_PASSWORD ||
+    process.env.FOUNDER_PASSWORD ||
+    ''
+  ).trim();
+  return explicit.length > 0 ? explicit : null;
+}
+
 export function isFounderMarketplaceEmail(email: string): boolean {
   return email.trim().toLowerCase() === getFounderPreviewEmail();
+}
+
+export function timingSafeStringEqual(a: string, b: string): boolean {
+  const aHash = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const bHash = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(aHash, bHash);
 }
 
 export interface AuthenticatedUser {
@@ -53,6 +165,7 @@ export function hashPassword(password: string, existingSalt?: string): { hash: s
 }
 
 export function verifyPassword(password: string, storedHash: string, storedSalt: string): boolean {
+  if (!password || !storedHash || !storedSalt) return false;
   const derived = crypto.scryptSync(password, storedSalt, 64, { N: 16384, r: 8, p: 1 });
   const expected = Buffer.from(storedHash, 'hex');
   if (derived.length !== expected.length) return false;
@@ -168,6 +281,8 @@ function isSecureRequest(req: Request): boolean {
   if (req.secure) return true;
   const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
   if (forwardedProto.includes('https')) return true;
+  const origin = String(req.headers.origin || '').toLowerCase();
+  if (origin.startsWith('https://')) return true;
   return process.env.NODE_ENV === 'production';
 }
 
@@ -181,7 +296,7 @@ export function buildCookieString(
     parts.push(`Max-Age=${Math.max(0, Math.floor(options.maxAgeSeconds))}`);
   }
   if (options.secure) {
-    parts.push('SameSite=None', 'Secure');
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
   } else {
     parts.push('SameSite=Lax');
   }
@@ -267,11 +382,25 @@ export function revokeSessionByToken(rawToken: string | undefined): void {
   );
 }
 
+export function extractSessionTokenFromRequest(req: Request): string | null {
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[AUTH_COOKIE_NAME];
+  if (cookieToken) return cookieToken;
+
+  // Allow server-verified Authorization: Bearer session tokens (held in client memory only)
+  // Skip Google OAuth token verification route which sends a Google OAuth token in Authorization.
+  if (req.path.includes('/oauth/google/verify')) {
+    return null;
+  }
+  const authHeader = String(req.headers.authorization || '').trim();
+  const match = /^Bearer\s+([A-Za-z0-9\-_]+)$/i.exec(authHeader);
+  return match?.[1] || null;
+}
+
 export function resolveSessionFromRequest(
   req: Request
 ): { user: AuthenticatedUser; sessionId: string; rememberMe: boolean } | null {
-  const cookies = parseCookies(req.headers.cookie);
-  const rawToken = cookies[AUTH_COOKIE_NAME];
+  const rawToken = extractSessionTokenFromRequest(req);
   if (!rawToken) return null;
 
   const db = getPlatformDb();
@@ -376,7 +505,11 @@ export function createRateLimiter(options: {
   };
 }
 
-export function isAllowedOrigin(origin: string, requestHost?: string): boolean {
+export function isAllowedOrigin(
+  origin: string,
+  requestHost?: string,
+  forwardedHost?: string
+): boolean {
   if (!origin) return false;
   const envOrigins = (process.env.BEHO_ALLOWED_ORIGINS || '')
     .split(',')
@@ -384,16 +517,38 @@ export function isAllowedOrigin(origin: string, requestHost?: string): boolean {
     .filter(Boolean);
   if (envOrigins.includes(origin)) return true;
 
+  const appUrl = (process.env.APP_URL || '').trim();
+  if (appUrl) {
+    try {
+      if (new URL(appUrl).origin === origin) return true;
+    } catch {
+      // Ignore malformed APP_URL
+    }
+  }
+
+  const normalizedForwardedHost = String(forwardedHost || '')
+    .split(',')[0]
+    ?.trim()
+    .toLowerCase();
+  const normalizedRequestHost = String(requestHost || '').trim().toLowerCase();
+
   try {
     const parsed = new URL(origin);
-    if (requestHost && parsed.host === requestHost) return true;
+    const parsedHost = parsed.host.toLowerCase();
+    const hostname = parsed.hostname.toLowerCase();
+    if (normalizedRequestHost && parsedHost === normalizedRequestHost) return true;
+    if (normalizedForwardedHost && parsedHost === normalizedForwardedHost) return true;
     if (
-      parsed.hostname === 'behoglobal.com' ||
-      parsed.hostname === 'www.behoglobal.com' ||
-      parsed.hostname === 'localhost' ||
-      parsed.hostname === '127.0.0.1' ||
-      parsed.hostname.endsWith('.run.app') ||
-      parsed.hostname.endsWith('.onrender.com')
+      hostname === 'behoglobal.com' ||
+      hostname === 'www.behoglobal.com' ||
+      hostname.endsWith('.behoglobal.com') ||
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname.endsWith('.run.app') ||
+      hostname.endsWith('.onrender.com') ||
+      hostname.endsWith('.vercel.app') ||
+      hostname.endsWith('.netlify.app') ||
+      hostname.endsWith('.pages.dev')
     ) {
       return true;
     }
@@ -409,15 +564,17 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
     return;
   }
   const xrw = String(req.headers['x-requested-with'] || '');
+  const authHeader = String(req.headers.authorization || '').trim();
   const origin = String(req.headers.origin || '');
   const host = String(req.headers.host || '');
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '');
 
-  if (xrw === 'BEHO-Web') {
+  if (xrw === 'BEHO-Web' || /^Bearer\s+\S+/i.test(authHeader)) {
     next();
     return;
   }
 
-  if (origin && isAllowedOrigin(origin, host)) {
+  if (origin && isAllowedOrigin(origin, host, forwardedHost)) {
     next();
     return;
   }

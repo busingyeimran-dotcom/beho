@@ -3,10 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getPlatformDb, type UserRole } from './db';
 import {
-  generateStrongPassword,
   getFounderPreviewEmail,
   hashPassword,
+  INTERNAL_STAFF_ACCOUNTS,
+  resolveConfiguredFounderPassword,
+  resolveConfiguredStaffEmail,
+  resolveConfiguredStaffPassword,
   ROLE_DESTINATIONS,
+  verifyPassword,
 } from './security';
 
 export interface ProvisionedStaffAccount {
@@ -92,43 +96,6 @@ const FLAGSHIP_PUBLIC_SELLERS: Array<{
   },
 ];
 
-const INTERNAL_STAFF_SEED: Array<{
-  email: string;
-  role: UserRole;
-  fullName: string;
-  city: string;
-  country: string;
-  envPasswordKey: string;
-  fallbackEnvKey: string;
-}> = [
-  {
-    email: 'admin@behoglobal.com',
-    role: 'SUPER_ADMIN',
-    fullName: 'BEHO Global Administration',
-    city: 'Kampala',
-    country: 'Uganda',
-    envPasswordKey: 'BEHO_INIT_ADMIN_PASSWORD',
-    fallbackEnvKey: 'BEHO_SEED_SUPER_ADMIN_PASSWORD',
-  },
-  {
-    email: 'technical@behoglobal.com',
-    role: 'TECHNICAL_ADMIN',
-    fullName: 'BEHO Technical Operations',
-    city: 'Kampala',
-    country: 'Uganda',
-    envPasswordKey: 'BEHO_INIT_TECHNICAL_PASSWORD',
-    fallbackEnvKey: 'BEHO_SEED_TECH_ADMIN_PASSWORD',
-  },
-  {
-    email: 'qa@behoglobal.com',
-    role: 'QA_ADMIN',
-    fullName: 'BEHO Quality Assurance & Verification',
-    city: 'Kampala',
-    country: 'Uganda',
-    envPasswordKey: 'BEHO_INIT_QA_PASSWORD',
-    fallbackEnvKey: 'BEHO_SEED_QA_ADMIN_PASSWORD',
-  },
-];
 
 function extractSellersFromSeoManifest(rootDir: string): Array<{
   id: string;
@@ -180,14 +147,67 @@ export function bootstrapPlatformDatabase(rootDir?: string): ProvisionedStaffAcc
   const nowIso = new Date().toISOString();
   const provisioned: ProvisionedStaffAccount[] = [];
 
-  for (const staff of INTERNAL_STAFF_SEED) {
+  for (const staff of INTERNAL_STAFF_ACCOUNTS) {
+    const staffEmail = resolveConfiguredStaffEmail(staff);
+    const configuredPass = resolveConfiguredStaffPassword(staff.role);
+
     const existing = db
-      .prepare(`SELECT id, role FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`)
-      .get(staff.email) as { id: string; role: UserRole } | undefined;
+      .prepare(
+        `SELECT id, email, role, password_hash, password_salt, must_change_password, password_claimed, last_login_at
+         FROM users
+         WHERE LOWER(email) = LOWER(?) OR LOWER(email) = LOWER(?)
+         LIMIT 1`
+      )
+      .get(staffEmail, staff.defaultEmail) as
+      | {
+          id: string;
+          email: string;
+          role: UserRole;
+          password_hash: string;
+          password_salt: string;
+          must_change_password: number;
+          password_claimed?: number;
+          last_login_at: string | null;
+        }
+      | undefined;
 
     if (existing) {
+      // Keep staff email synced if a custom env email override is set
+      if (existing.email.toLowerCase() !== staffEmail.toLowerCase()) {
+        db.prepare(`UPDATE users SET email = ?, updated_at = ? WHERE id = ?`).run(
+          staffEmail,
+          nowIso,
+          existing.id
+        );
+      }
+
+      if (configuredPass) {
+        // Configured server env secret is always authoritative — sync hash so adding/updating secrets on behoglobal.com takes effect immediately
+        const alreadyMatches = verifyPassword(
+          configuredPass,
+          existing.password_hash,
+          existing.password_salt
+        );
+        if (!alreadyMatches || existing.must_change_password === 1 || existing.password_claimed === 0) {
+          const { hash, salt } = hashPassword(configuredPass);
+          db.prepare(
+            `UPDATE users
+             SET password_hash = ?, password_salt = ?, password_claimed = 1, must_change_password = 0,
+                 signup_method = 'system_seed', priority_status = 'staff', updated_at = ?
+             WHERE id = ?`
+          ).run(hash, salt, nowIso, existing.id);
+        }
+      } else if (existing.must_change_password === 1 && !existing.last_login_at) {
+        // Heal any previously random-seeded unreachable staff account so the owner can claim it cleanly
+        db.prepare(
+          `UPDATE users
+           SET password_hash = '', password_salt = '', password_claimed = 0, must_change_password = 0, updated_at = ?
+           WHERE id = ?`
+        ).run(nowIso, existing.id);
+      }
+
       provisioned.push({
-        email: staff.email,
+        email: staffEmail,
         role: existing.role,
         fullName: staff.fullName,
         destination: ROLE_DESTINATIONS[existing.role],
@@ -196,52 +216,74 @@ export function bootstrapPlatformDatabase(rootDir?: string): ProvisionedStaffAcc
       continue;
     }
 
-    const envPass = (
-      process.env[staff.envPasswordKey] ||
-      process.env[staff.fallbackEnvKey] ||
-      ''
-    ).trim();
-    const tempPassword = envPass && envPass.length >= 10 ? envPass : generateStrongPassword(20);
-    const { hash, salt } = hashPassword(tempPassword);
-
-    db.prepare(
-      `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, city, country, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'active', ?, ?, 1, ?, ?, ?, ?)`
-    ).run(
-      crypto.randomUUID(),
-      staff.email,
-      staff.fullName,
-      staff.role,
-      hash,
-      salt,
-      staff.city,
-      staff.country,
-      nowIso,
-      nowIso
-    );
+    if (configuredPass) {
+      const { hash, salt } = hashPassword(configuredPass);
+      db.prepare(
+        `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, password_claimed, city, country, signup_method, priority_status, login_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'active', ?, ?, 0, 1, ?, ?, 'system_seed', 'staff', 1, ?, ?)`
+      ).run(
+        crypto.randomUUID(),
+        staffEmail,
+        staff.fullName,
+        staff.role,
+        hash,
+        salt,
+        staff.city,
+        staff.country,
+        nowIso,
+        nowIso
+      );
+    } else {
+      // Never seed unreachable random passwords — mark unclaimed so first-run activation form lets the owner set it once
+      db.prepare(
+        `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, password_claimed, city, country, signup_method, priority_status, login_count, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'active', '', '', 0, 0, ?, ?, 'system_seed', 'staff', 1, ?, ?)`
+      ).run(
+        crypto.randomUUID(),
+        staffEmail,
+        staff.fullName,
+        staff.role,
+        staff.city,
+        staff.country,
+        nowIso,
+        nowIso
+      );
+    }
 
     provisioned.push({
-      email: staff.email,
+      email: staffEmail,
       role: staff.role,
       fullName: staff.fullName,
       destination: ROLE_DESTINATIONS[staff.role],
       createdNow: true,
-      temporaryPassword: tempPassword,
     });
   }
 
   // Provision founder marketplace access account non-destructively (hashed with scrypt)
   const founderEmail = getFounderPreviewEmail();
+  const explicitFounderPassword = resolveConfiguredFounderPassword();
   const existingFounder = db
-    .prepare(`SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`)
-    .get(founderEmail) as { id?: string } | undefined;
+    .prepare(`SELECT id, password_hash, password_salt FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`)
+    .get(founderEmail) as { id?: string; password_hash?: string; password_salt?: string } | undefined;
   if (!existingFounder?.id) {
-    const founderPassword = (process.env.BEHO_FOUNDER_PREVIEW_PASSWORD || '123').trim();
+    const founderPassword = explicitFounderPassword || '123';
     const { hash, salt } = hashPassword(founderPassword);
     db.prepare(
-      `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, city, country, created_at, updated_at)
-       VALUES (?, ?, ?, 'CUSTOMER', 'active', ?, ?, 0, 'Kampala', 'Uganda', ?, ?)`
+      `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, password_claimed, city, country, signup_method, priority_status, login_count, created_at, updated_at)
+       VALUES (?, ?, ?, 'CUSTOMER', 'active', ?, ?, 0, 1, 'Kampala', 'Uganda', 'system_seed', 'founder_preview', 1, ?, ?)`
     ).run(crypto.randomUUID(), founderEmail, 'BEHO Founder', hash, salt, nowIso, nowIso);
+  } else if (
+    explicitFounderPassword &&
+    !verifyPassword(
+      explicitFounderPassword,
+      existingFounder.password_hash || '',
+      existingFounder.password_salt || ''
+    )
+  ) {
+    const { hash, salt } = hashPassword(explicitFounderPassword);
+    db.prepare(
+      `UPDATE users SET password_hash = ?, password_salt = ?, password_claimed = 1, updated_at = ? WHERE id = ?`
+    ).run(hash, salt, nowIso, existingFounder.id);
   }
 
   // Sync canonical Tier 1 sellers from dist/seo-manifest.json plus flagship baseline (non-destructive)

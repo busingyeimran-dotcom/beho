@@ -34,6 +34,7 @@ export interface DbUserRow {
   signup_method?: SignupMethod | string | null;
   priority_status?: PriorityStatus | string | null;
   login_count?: number | null;
+  password_claimed?: number;
   created_at: string;
   updated_at: string;
   last_login_at: string | null;
@@ -223,6 +224,9 @@ function migrateUsersPriorityColumns(db: DatabaseSync): void {
   }
   if (!existingCols.has('login_count')) {
     db.exec(`ALTER TABLE users ADD COLUMN login_count INTEGER NOT NULL DEFAULT 1`);
+  }
+  if (!existingCols.has('password_claimed')) {
+    db.exec(`ALTER TABLE users ADD COLUMN password_claimed INTEGER NOT NULL DEFAULT 1`);
   }
 
   const founderEmail = (process.env['BEHO_FOUNDER_PREVIEW_EMAIL'] || 'me@gmail.com')
