@@ -13,10 +13,14 @@ import {
   Heart,
   ShoppingCart,
   Sparkles,
+  LogIn,
 } from 'lucide-react';
 import imranAvatar from '../../assets/images/imran_avatar_1792162225536.jpg';
 import { UgandaFlagBadge } from './UgandaFlagBadge';
 import { BehoBrandLockup } from '../../components/BehoBrand';
+import { useAuth } from '../../auth/AuthContext';
+import { ROLE_DESTINATIONS, ROLE_LABELS } from '../../auth/apiClient';
+import { navigateToPath } from '../../utils/seoRouting';
 
 interface NavbarProps {
   activeTab: string;
@@ -47,6 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenProfile,
   onSearchSubmit,
 }) => {
+  const { user } = useAuth();
   const [searchValue, setSearchValue] = useState('');
   const [showMobileSearch, setShowMobileSearch] = useState(false);
   const [showNotifModal, setShowNotifModal] = useState(false);
@@ -253,35 +258,65 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </button>
 
-          {/* Profile Icon — Opens Full-Standard Marketplace Profile Page */}
-          <button
-            type="button"
-            onClick={() => {
-              setShowNotifModal(false);
-              onOpenProfile?.();
-            }}
-            aria-label="Open Marketplace Profile Page"
-            className="flex items-center gap-1.5 p-1 sm:pl-1 sm:pr-2.5 sm:py-0.5 rounded-full bg-white/85 dark:bg-white/[0.04] hover:bg-amber-50 dark:hover:bg-white/[0.08] border border-stone-200/90 dark:border-white/12 hover:border-amber-500/60 transition-colors cursor-pointer"
-          >
-            <div className="relative w-7 h-7 rounded-full overflow-hidden ring-1 ring-amber-600/80 dark:ring-amber-400/80 shrink-0">
-              <img
-                src={imranAvatar}
-                alt="Imran Kallisa"
-                decoding="async"
-                className="w-full h-full object-cover"
-              />
-            </div>
-
-            <div className="hidden sm:flex flex-col text-left leading-none">
-              <span className="text-[11px] font-semibold text-stone-900 dark:text-white whitespace-nowrap">
-                Imran Kallisa
-              </span>
-              <div className="flex items-center gap-0.5 mt-0.5">
-                <Sparkles className="w-2 h-2 text-amber-700 dark:text-amber-400" />
-                <span className="text-[9px] font-semibold text-amber-700 dark:text-amber-400">Profile · UG</span>
+          {/* Account / Sign In Trigger — Preserves exact existing Marketplace pill styling */}
+          {user ? (
+            <button
+              type="button"
+              onClick={() => {
+                setShowNotifModal(false);
+                if (user.role !== 'CUSTOMER') {
+                  navigateToPath(ROLE_DESTINATIONS[user.role]);
+                } else {
+                  onOpenProfile?.();
+                }
+              }}
+              aria-label={user.role !== 'CUSTOMER' ? 'Open Authorized Portal' : 'Open Marketplace Profile Page'}
+              className="flex items-center gap-1.5 p-1 sm:pl-1 sm:pr-2.5 sm:py-0.5 rounded-full bg-white/85 dark:bg-white/[0.04] hover:bg-amber-50 dark:hover:bg-white/[0.08] border border-stone-200/90 dark:border-white/12 hover:border-amber-500/60 transition-colors cursor-pointer"
+            >
+              <div className="relative w-7 h-7 rounded-full overflow-hidden ring-1 ring-amber-600/80 dark:ring-amber-400/80 shrink-0 bg-[#0b0e15] flex items-center justify-center text-[11px] font-bold text-[#fbe59d]">
+                {user.role === 'CUSTOMER' ? (
+                  user.fullName
+                    .split(' ')
+                    .map((n) => n[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase()
+                ) : (
+                  <img
+                    src={imranAvatar}
+                    alt={user.fullName}
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                  />
+                )}
               </div>
-            </div>
-          </button>
+
+              <div className="hidden sm:flex flex-col text-left leading-none">
+                <span className="text-[11px] font-semibold text-stone-900 dark:text-white whitespace-nowrap max-w-[120px] truncate">
+                  {user.fullName}
+                </span>
+                <div className="flex items-center gap-0.5 mt-0.5">
+                  <Sparkles className="w-2 h-2 text-amber-700 dark:text-amber-400" />
+                  <span className="text-[9px] font-semibold text-amber-700 dark:text-amber-400">
+                    {user.role !== 'CUSTOMER' ? ROLE_LABELS[user.role] : 'Profile · UG'}
+                  </span>
+                </div>
+              </div>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setShowNotifModal(false);
+                navigateToPath('/login');
+              }}
+              aria-label="Sign in to BEHO Global"
+              className="flex items-center gap-1.5 h-9 px-3 sm:px-3.5 rounded-full bg-white/90 dark:bg-white/[0.05] hover:bg-amber-50 dark:hover:bg-white/[0.1] border border-stone-200/90 dark:border-white/12 hover:border-amber-500/60 text-stone-900 dark:text-white text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+              <span className="whitespace-nowrap">Sign In</span>
+            </button>
+          )}
         </div>
       </div>
 

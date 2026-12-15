@@ -22,8 +22,12 @@ import {
   Truck,
   CreditCard,
   ChevronRight,
+  LogIn,
 } from 'lucide-react';
 import { BehoBrandLockup } from '../../components/BehoBrand';
+import { useAuth } from '../../auth/AuthContext';
+import { ROLE_DESTINATIONS, ROLE_LABELS } from '../../auth/apiClient';
+import { navigateToPath } from '../../utils/seoRouting';
 
 export interface MobileDrawerProps {
   isOpen: boolean;
@@ -50,6 +54,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
   onOpenTrackingModal,
   onOpenPaymentModal,
 }) => {
+  const { user } = useAuth();
   // Lock body scroll & support Escape key when drawer is open
   useEffect(() => {
     if (!isOpen) return;
@@ -133,21 +138,62 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-3 py-3 space-y-5 overscroll-contain">
           {/* Account Summary Strip */}
-          <div className="flex items-center gap-3 p-3 rounded-2xl bg-white dark:bg-[#111522] border border-stone-200/90 dark:border-white/[0.07] shadow-2xs dark:shadow-none">
-            <img
-              src="/src/assets/images/imran_avatar_1792162225536.jpg"
-              alt="Imran Kallisa"
-              loading="lazy"
-              decoding="async"
-              className="w-10 h-10 rounded-full object-cover ring-1 ring-amber-600/70 dark:ring-amber-400/70 shrink-0"
-            />
-            <div className="min-w-0 text-left">
-              <div className="text-xs font-bold text-stone-900 dark:text-white truncate">Imran Kallisa</div>
-              <div className="text-[11px] text-amber-700 dark:text-amber-400 font-medium truncate">
-                Premium Member · Kampala
+          {user ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (user.role !== 'CUSTOMER') {
+                  navigateToPath(ROLE_DESTINATIONS[user.role]);
+                } else {
+                  window.location.hash = '#profile';
+                }
+              }}
+              className="w-full flex items-center gap-3 p-3 rounded-2xl bg-white dark:bg-[#111522] border border-stone-200/90 dark:border-white/[0.07] shadow-2xs dark:shadow-none cursor-pointer"
+            >
+              <div className="w-10 h-10 rounded-full bg-[#0b0e15] ring-1 ring-amber-600/70 dark:ring-amber-400/70 shrink-0 flex items-center justify-center text-xs font-bold text-[#fbe59d]">
+                {user.fullName
+                  .split(' ')
+                  .map((n) => n[0])
+                  .join('')
+                  .slice(0, 2)
+                  .toUpperCase()}
               </div>
-            </div>
-          </div>
+              <div className="min-w-0 text-left flex-1">
+                <div className="text-xs font-bold text-stone-900 dark:text-white truncate">
+                  {user.fullName}
+                </div>
+                <div className="text-[11px] text-amber-700 dark:text-amber-400 font-medium truncate">
+                  {ROLE_LABELS[user.role]} · {user.city || 'Kampala'}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-stone-400 dark:text-neutral-500 shrink-0" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                navigateToPath('/login');
+              }}
+              className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-white dark:bg-[#111522] border border-stone-200/90 dark:border-white/[0.07] shadow-2xs dark:shadow-none cursor-pointer"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-amber-500/15 border border-amber-500/35 shrink-0 flex items-center justify-center">
+                  <LogIn className="w-4 h-4 text-amber-700 dark:text-amber-400" />
+                </div>
+                <div className="min-w-0 text-left">
+                  <div className="text-xs font-bold text-stone-900 dark:text-white truncate">
+                    Sign in to BEHO Global
+                  </div>
+                  <div className="text-[11px] text-stone-500 dark:text-neutral-400 truncate">
+                    Marketplace, 3D showrooms & account
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-stone-400 dark:text-neutral-500 shrink-0" />
+            </button>
+          )}
 
           {/* Primary Navigation */}
           <div>

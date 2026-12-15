@@ -7,4 +7,7 @@ coverage/
 .env*
 !.env.example
 .aistudio/
-
+data/*.db
+data/*.db-*
+*.sqlite
+*.sqlite3

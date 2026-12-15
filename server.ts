@@ -8,7 +8,18 @@ import zlib from 'zlib';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import type { SeoManifest } from './src/seo/catalogSeoExtractor';
-import { injectSeoMetaIntoHtml, resolveServerSeoRoute } from './src/seo/htmlMetaInjector';
+import {
+  injectSeoMetaIntoHtml,
+  isInternalPortalPath,
+  resolveServerSeoRoute,
+} from './src/seo/htmlMetaInjector';
+import { bootstrapPlatformDatabase } from './server/seed';
+import { csrfProtection, isAllowedOrigin } from './server/security';
+import { telemetryMiddleware } from './server/telemetry';
+import { createAuthRouter, registerOAuthCallbackRoutes } from './server/routes/authRoutes';
+import { createAdminRouter } from './server/routes/adminRoutes';
+import { createTechnicalRouter } from './server/routes/technicalRoutes';
+import { createQualityRouter } from './server/routes/qualityRoutes';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -177,7 +188,44 @@ const deviceCraftSchema = {
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '45mb' }));
+  app.use(telemetryMiddleware);
+
+  // Initialize SQLite platform database and provision internal roles on startup
+  try {
+    const seeded = bootstrapPlatformDatabase(__dirname);
+    const createdCount = seeded.filter((s) => s.createdNow).length;
+    if (createdCount > 0) {
+      console.log(`BEHO platform initialized ${createdCount} internal role account(s).`);
+    }
+  } catch (err) {
+    console.error('Failed to bootstrap BEHO platform database:', err);
+  }
+
+  // Strict origin-checked CORS for API requests (never wildcard with credentials)
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && isAllowedOrigin(origin, req.headers.host)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+      res.setHeader('Vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  // Mount Four-Role Authentication & Management APIs (with CSRF origin/header protection)
+  app.use('/api/auth', csrfProtection, createAuthRouter());
+  app.use('/api/admin', csrfProtection, createAdminRouter());
+  app.use('/api/technical', csrfProtection, createTechnicalRouter(__dirname));
+  app.use('/api/quality', csrfProtection, createQualityRouter());
+  registerOAuthCallbackRoutes(app);
 
   // Fast browser caching for static images, fonts & 3D GLB models in BOTH dev and production
   app.use((req, res, next) => {
@@ -957,6 +1005,9 @@ ${JSON.stringify(compactFacts)}`;
         res.status(status);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache');
+        if (isInternalPortalPath(req.path)) {
+          res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        }
         if (req.method === 'HEAD') {
           res.setHeader('Content-Length', String(Buffer.byteLength(html, 'utf8')));
           return res.end();
@@ -1090,7 +1141,7 @@ ${JSON.stringify(compactFacts)}`;
       res.status(status);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache');
-      if (req.hostname && req.hostname.endsWith('.onrender.com')) {
+      if (isInternalPortalPath(req.path) || (req.hostname && req.hostname.endsWith('.onrender.com'))) {
         res.setHeader('X-Robots-Tag', 'noindex, nofollow');
       }
       if (req.method === 'HEAD') {

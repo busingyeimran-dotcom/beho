@@ -57,9 +57,50 @@ function buildNotFoundMeta(pathname: string): SeoPageMeta {
   };
 }
 
+export function isInternalPortalPath(rawPathname: string): boolean {
+  const pathname = normalizeServerPath(rawPathname).toLowerCase();
+  return (
+    pathname === '/login' ||
+    pathname.startsWith('/login/') ||
+    pathname === '/admin' ||
+    pathname.startsWith('/admin/') ||
+    pathname === '/technical' ||
+    pathname.startsWith('/technical/') ||
+    pathname === '/quality' ||
+    pathname.startsWith('/quality/')
+  );
+}
+
+function buildInternalPortalMeta(pathname: string): SeoPageMeta {
+  const lower = pathname.toLowerCase();
+  let title = 'Sign In — BEHO Global';
+  let description = 'Sign in to access BEHO Global marketplace, 3D showrooms, and account tools.';
+  if (lower === '/admin' || lower.startsWith('/admin/')) {
+    title = 'Executive Administration — BEHO Global';
+    description = 'BEHO Global Super Admin governance portal.';
+  } else if (lower === '/technical' || lower.startsWith('/technical/')) {
+    title = 'Technical Operations — BEHO Global';
+    description = 'BEHO Global infrastructure, telemetry, and engineering console.';
+  } else if (lower === '/quality' || lower.startsWith('/quality/')) {
+    title = 'Quality Assurance & Trust — BEHO Global';
+    description = 'BEHO Global seller verification and catalog quality portal.';
+  }
+  return {
+    path: pathname,
+    canonical: '',
+    title,
+    description,
+    ogType: 'website',
+    robots: 'noindex, nofollow',
+    image: DEFAULT_SOCIAL_IMAGE,
+    entityType: 'home',
+  };
+}
+
 /**
  * Resolves an incoming HTTP pathname against the build-time public SEO manifest.
  * Returns HTTP 200 with unique page metadata for verified public routes,
+ * HTTP 200 + noindex metadata for internal authentication/management portals,
  * and HTTP 404 + noindex metadata for unknown paths or unknown identifiers.
  */
 export function resolveServerSeoRoute(
@@ -67,6 +108,10 @@ export function resolveServerSeoRoute(
   rawPathname: string
 ): ServerSeoResolution {
   const pathname = normalizeServerPath(rawPathname);
+
+  if (isInternalPortalPath(pathname)) {
+    return { status: 200, meta: buildInternalPortalMeta(pathname) };
+  }
 
   if (!manifest) {
     if (pathname === '/') {

@@ -3,6 +3,9 @@ import MarketplaceApp, { type ShowroomLaunchOptions } from './marketplace/App';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { BehoPageLoader, BehoServerActivityOverlay } from './components/BehoBrand';
 import { BehoVideoIntroOverlay } from './components/BehoVideoIntroOverlay';
+import { AuthProvider, useAuth } from './auth/AuthContext';
+import { ROLE_DESTINATIONS } from './auth/apiClient';
+import { ProtectedRouteGate } from './auth/ProtectedRouteGate';
 import {
   applyClientSeoMeta,
   BEHO_ROUTE_CHANGE_EVENT,
@@ -13,13 +16,37 @@ import {
   SITE_ORIGIN,
 } from './utils/seoRouting';
 
-// Keep the entire 3D Showroom (Three.js, motion/react, OS simulators, phone catalog)
-// completely off the initial Marketplace startup path so the home page opens immediately.
+// Keep the entire 3D Showroom and internal management portals cleanly split from the startup login bundle
 const OptiSpaceShowroomApp = lazyWithRetry(() => import('./OptiSpaceShowroomApp'));
+const LoginPage = lazyWithRetry(() => import('./auth/LoginPage'));
+const EarlyAccessPortal = lazyWithRetry(() => import('./auth/EarlyAccessPortal'));
+const AdminDashboard = lazyWithRetry(() => import('./dashboards/AdminDashboard'));
+const TechnicalDashboard = lazyWithRetry(() => import('./dashboards/TechnicalDashboard'));
+const QualityDashboard = lazyWithRetry(() => import('./dashboards/QualityDashboard'));
 
 const ShowroomFallback: React.FC = () => (
   <BehoPageLoader fullScreen={true} label="Opening beho 3D Showroom…" />
 );
+
+const PortalFallback: React.FC = () => (
+  <BehoPageLoader fullScreen={true} label="Opening BEHO Global…" />
+);
+
+type PortalKind = 'login' | 'admin' | 'technical' | 'quality' | null;
+
+function getCurrentPortalKind(): PortalKind {
+  if (typeof window === 'undefined') return null;
+  const parsed = parsePublicPathname(window.location.pathname);
+  if (
+    parsed.kind === 'login' ||
+    parsed.kind === 'admin' ||
+    parsed.kind === 'technical' ||
+    parsed.kind === 'quality'
+  ) {
+    return parsed.kind;
+  }
+  return null;
+}
 
 const INTERACTIVE_SHOWROOM_SEO_TITLES: Record<string, { name: string; summary: string }> = {
   's24-ultra': {
@@ -65,27 +92,42 @@ function getInitialInteractiveShowroomLaunch(): ShowroomLaunchOptions | null {
 }
 
 function shouldShowStartupIntroOnLoad(): boolean {
-  if (typeof window === 'undefined') return true;
-  const parsed = parsePublicPathname(window.location.pathname);
-  const hasHash = Boolean(window.location.hash && window.location.hash !== '#' && window.location.hash !== '#home');
-  // Preserve startup intro on homepage launch; allow direct deep SEO links to render content immediately
-  return parsed.kind === 'home' && !hasHash;
+  // Always open directly into the animated Login Page on startup without blocking video overlays
+  return false;
 }
 
-export default function App() {
+function AppShell() {
+  const { user, loading, logout } = useAuth();
   const [showStartupIntro, setShowStartupIntro] = useState<boolean>(shouldShowStartupIntroOnLoad);
+  const [portalKind, setPortalKind] = useState<PortalKind>(getCurrentPortalKind);
   const [showroomLaunch, setShowroomLaunch] = useState<ShowroomLaunchOptions | null>(
     getInitialInteractiveShowroomLaunch
   );
 
-  // Sync top-level interactive 3D showroom state with browser History API (Back/Forward & deep URLs)
+  // Sync top-level portal and interactive 3D showroom state with browser History API
   useEffect(() => {
-    const syncInteractiveShowroomFromUrl = () => {
+    const syncTopLevelFromUrl = () => {
       const parsed = parsePublicPathname(window.location.pathname);
+      if (
+        parsed.kind === 'login' ||
+        parsed.kind === 'admin' ||
+        parsed.kind === 'technical' ||
+        parsed.kind === 'quality'
+      ) {
+        startTransition(() => {
+          setPortalKind(parsed.kind);
+          setShowroomLaunch(null);
+        });
+        return;
+      }
+
+      startTransition(() => {
+        setPortalKind(null);
+      });
+
       if (parsed.kind === 'showroom') {
         const resolvedId = resolveInteractive3DShowroomId(parsed.id);
         if (resolvedId) {
-          // Canonicalize live-3D fy-* aliases to their primary /showroom/:id URL
           if (parsed.id !== resolvedId) {
             navigateToPath(`/showroom/${encodeURIComponent(resolvedId)}`, {
               replace: true,
@@ -103,17 +145,17 @@ export default function App() {
       });
     };
 
-    window.addEventListener('popstate', syncInteractiveShowroomFromUrl);
-    window.addEventListener(BEHO_ROUTE_CHANGE_EVENT, syncInteractiveShowroomFromUrl);
+    window.addEventListener('popstate', syncTopLevelFromUrl);
+    window.addEventListener(BEHO_ROUTE_CHANGE_EVENT, syncTopLevelFromUrl);
     return () => {
-      window.removeEventListener('popstate', syncInteractiveShowroomFromUrl);
-      window.removeEventListener(BEHO_ROUTE_CHANGE_EVENT, syncInteractiveShowroomFromUrl);
+      window.removeEventListener('popstate', syncTopLevelFromUrl);
+      window.removeEventListener(BEHO_ROUTE_CHANGE_EVENT, syncTopLevelFromUrl);
     };
   }, []);
 
   // Apply unique route-specific SEO metadata when viewing a public interactive 3D showroom
   useEffect(() => {
-    if (!showroomLaunch) return;
+    if (!showroomLaunch || portalKind) return;
     if (showroomLaunch.openReferenceSellerProfile) {
       applyClientSeoMeta({
         title: 'Showroom Seller Details | BEHO Global',
@@ -133,28 +175,27 @@ export default function App() {
         ogType: 'product',
       });
     } else {
-      // Browser-local user-added 3D showroom — keep private / non-indexed
       applyClientSeoMeta({
         title: '3D Showroom | BEHO Global',
         description: 'Private interactive 3D showroom on BEHO Global.',
         robots: 'noindex, nofollow',
       });
     }
-  }, [showroomLaunch]);
+  }, [showroomLaunch, portalKind]);
 
   useEffect(() => {
     document.documentElement.style.overflow = '';
     document.body.style.overflow = '';
     document.documentElement.style.overflowY = '';
     document.body.style.overflowY = '';
-    const isShowroom = Boolean(showroomLaunch);
+    const isShowroom = Boolean(showroomLaunch) && !portalKind;
     document.documentElement.classList.toggle('showroom-no-scrollbar', isShowroom);
     document.body.classList.toggle('showroom-no-scrollbar', isShowroom);
     return () => {
       document.documentElement.classList.remove('showroom-no-scrollbar');
       document.body.classList.remove('showroom-no-scrollbar');
     };
-  }, [showroomLaunch]);
+  }, [showroomLaunch, portalKind]);
 
   const handleOpen3DShowroom = useCallback((options?: ShowroomLaunchOptions) => {
     const nextOptions = { ...(options ?? {}) };
@@ -189,6 +230,91 @@ export default function App() {
     setShowStartupIntro(false);
   }, []);
 
+  // Redirect internal staff roles visiting non-portal root paths cleanly via effect
+  useEffect(() => {
+    if (loading || !user || user.mustChangePassword || portalKind) return;
+    if (user.role !== 'CUSTOMER') {
+      const dest = user.destination || ROLE_DESTINATIONS[user.role] || '/admin';
+      if (window.location.pathname !== dest) {
+        navigateToPath(dest, { replace: true });
+      }
+    }
+  }, [loading, user, portalKind]);
+
+  // Render dedicated role-protected management portals
+  if (portalKind === 'admin') {
+    return (
+      <ProtectedRouteGate allowedRoles={['SUPER_ADMIN']}>
+        <Suspense fallback={<PortalFallback />}>
+          <AdminDashboard />
+        </Suspense>
+      </ProtectedRouteGate>
+    );
+  }
+
+  if (portalKind === 'technical') {
+    return (
+      <ProtectedRouteGate allowedRoles={['TECHNICAL_ADMIN']}>
+        <Suspense fallback={<PortalFallback />}>
+          <TechnicalDashboard />
+        </Suspense>
+      </ProtectedRouteGate>
+    );
+  }
+
+  if (portalKind === 'quality') {
+    return (
+      <ProtectedRouteGate allowedRoles={['QA_ADMIN']}>
+        <Suspense fallback={<PortalFallback />}>
+          <QualityDashboard />
+        </Suspense>
+      </ProtectedRouteGate>
+    );
+  }
+
+  if (portalKind === 'login') {
+    return (
+      <Suspense fallback={<PortalFallback />}>
+        <LoginPage />
+      </Suspense>
+    );
+  }
+
+  // Wait for auth session check before rendering anything so the marketplace never flashes
+  if (loading) {
+    return <PortalFallback />;
+  }
+
+  // Always start on the Login Page when unauthenticated or when mandatory password update is required
+  if (!user || user.mustChangePassword) {
+    return (
+      <Suspense fallback={<PortalFallback />}>
+        <LoginPage />
+      </Suspense>
+    );
+  }
+
+  // Internal staff roles visiting root are redirected via useEffect above
+  if (user.role !== 'CUSTOMER') {
+    return <PortalFallback />;
+  }
+
+  // Only the authenticated founder preview account (me@gmail.com) unlocks the live Marketplace.
+  // All other signed-up / Gmail / Google / Apple members enter the Early Access Priority Portal.
+  if (!user.canAccessMarketplace) {
+    return (
+      <Suspense fallback={<PortalFallback />}>
+        <EarlyAccessPortal
+          user={user}
+          onLogout={async () => {
+            await logout();
+            navigateToPath('/', { replace: true });
+          }}
+        />
+      </Suspense>
+    );
+  }
+
   if (showroomLaunch) {
     let iphoneThemeActive = false;
     try {
@@ -222,5 +348,13 @@ export default function App() {
       <BehoServerActivityOverlay />
       <MarketplaceApp onOpen3DShowroom={handleOpen3DShowroom} />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
   );
 }

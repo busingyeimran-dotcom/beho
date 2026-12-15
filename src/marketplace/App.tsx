@@ -424,6 +424,15 @@ export default function App({ onOpen3DShowroom }: MarketplaceAppProps = {}) {
         return;
       }
 
+      if (
+        parsed.kind === 'login' ||
+        parsed.kind === 'admin' ||
+        parsed.kind === 'technical' ||
+        parsed.kind === 'quality'
+      ) {
+        return;
+      }
+
       // Unknown path — render clean 404 recovery view instead of misleading homepage
       resetOverlayViews();
       setNotFoundRoute({

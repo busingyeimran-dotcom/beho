@@ -178,6 +178,10 @@ export type ParsedSeoRoute =
   | { kind: 'vehicle'; id: string }
   | { kind: 'showroom'; id: string }
   | { kind: 'seller'; slug: string }
+  | { kind: 'login' }
+  | { kind: 'admin' }
+  | { kind: 'technical' }
+  | { kind: 'quality' }
   | {
       kind: 'not-found';
       pathname: string;
@@ -211,6 +215,19 @@ export function parsePublicPathname(rawPathname: string): ParsedSeoRoute {
   }
   if (pathname === '/showrooms') {
     return { kind: 'showrooms' };
+  }
+  const lowerPath = pathname.toLowerCase();
+  if (lowerPath === '/login' || lowerPath.startsWith('/login/')) {
+    return { kind: 'login' };
+  }
+  if (lowerPath === '/admin' || lowerPath.startsWith('/admin/')) {
+    return { kind: 'admin' };
+  }
+  if (lowerPath === '/technical' || lowerPath.startsWith('/technical/')) {
+    return { kind: 'technical' };
+  }
+  if (lowerPath === '/quality' || lowerPath.startsWith('/quality/')) {
+    return { kind: 'quality' };
   }
 
   const segments = pathname.slice(1).split('/');

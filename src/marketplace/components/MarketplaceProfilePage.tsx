@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -10,6 +10,8 @@ import {
   Edit3,
   Eye,
   Heart,
+  LogIn,
+  LogOut,
   MapPin,
   Moon,
   Package,
@@ -26,6 +28,8 @@ import {
 } from 'lucide-react';
 import imranAvatar from '../../assets/images/imran_avatar_1792162225536.jpg';
 import { useAppTheme } from '../../utils/theme';
+import { useAuth } from '../../auth/AuthContext';
+import { navigateToPath } from '../../utils/seoRouting';
 import type { Product } from '../data/mockData';
 import {
   getUnifiedMarketplaceCatalog,
@@ -110,6 +114,7 @@ export const MarketplaceProfilePage: React.FC<MarketplaceProfilePageProps> = ({
   onNavigateCategory,
 }) => {
   const { theme, setTheme } = useAppTheme();
+  const { user, logout, updateProfile } = useAuth();
   const [activeTab, setActiveTab] = useState<'overview' | 'wishlist' | 'orders' | 'settings'>('overview');
   const [isEditing, setIsEditing] = useState(false);
 
@@ -122,6 +127,19 @@ export const MarketplaceProfilePage: React.FC<MarketplaceProfilePageProps> = ({
     }
     return DEFAULT_PROFILE;
   });
+
+  useEffect(() => {
+    if (!user) return;
+    const synced: StoredProfile = {
+      fullName: user.fullName || DEFAULT_PROFILE.fullName,
+      email: user.email || DEFAULT_PROFILE.email,
+      phone: user.phone || DEFAULT_PROFILE.phone,
+      city: user.city || DEFAULT_PROFILE.city,
+      address: user.address || DEFAULT_PROFILE.address,
+    };
+    setProfile(synced);
+    setDraft(synced);
+  }, [user]);
 
   const [draft, setDraft] = useState<StoredProfile>(profile);
   const [prefs, setPrefs] = useState({
@@ -136,7 +154,7 @@ export const MarketplaceProfilePage: React.FC<MarketplaceProfilePageProps> = ({
     return catalog.filter((item) => wishlistIds.includes(item.id));
   }, [wishlistIds]);
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned: StoredProfile = {
       fullName: draft.fullName.trim() || DEFAULT_PROFILE.fullName,
@@ -146,6 +164,18 @@ export const MarketplaceProfilePage: React.FC<MarketplaceProfilePageProps> = ({
       address: draft.address.trim() || DEFAULT_PROFILE.address,
     };
     setProfile(cleaned);
+    if (user) {
+      try {
+        await updateProfile({
+          fullName: cleaned.fullName,
+          phone: cleaned.phone,
+          city: cleaned.city,
+          address: cleaned.address,
+        });
+      } catch {
+        // Fallback to local state if network fails
+      }
+    }
     try {
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(cleaned));
     } catch {
@@ -191,6 +221,28 @@ export const MarketplaceProfilePage: React.FC<MarketplaceProfilePageProps> = ({
             <Store className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Seller Studio</span>
           </button>
+          {user ? (
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                navigateToPath('/login');
+              }}
+              className="h-8 px-3 rounded-full bg-white dark:bg-white/[0.06] hover:bg-red-50 dark:hover:bg-red-500/15 border border-stone-200/90 dark:border-white/12 text-xs font-semibold text-stone-700 dark:text-neutral-200 hover:text-red-600 dark:hover:text-red-300 flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sign Out</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigateToPath('/login')}
+              className="h-8 px-3 rounded-full bg-white dark:bg-white/[0.06] border border-stone-200/90 dark:border-white/12 text-xs font-semibold text-stone-800 dark:text-neutral-200 flex items-center gap-1.5 cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Sign In</span>
+            </button>
+          )}
         </div>
       </header>
 

@@ -939,5 +939,202 @@ body.showroom-no-scrollbar::-webkit-scrollbar,
   }
 }
 
+/* Scoped BEHO Global Cinematic Login Animations (compositor-only: transform & opacity) */
+@keyframes behoAuthFadeRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes behoAuthStageReveal {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes behoAuthAmbientDrift {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.035) rotate(6deg);
+    opacity: 1;
+  }
+}
+
+.beho-auth-fade-rise {
+  animation: behoAuthFadeRise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.beho-auth-stage-reveal {
+  animation: behoAuthStageReveal 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.beho-auth-ambient-drift {
+  animation: behoAuthAmbientDrift 14s ease-in-out infinite;
+}
+
+@keyframes behoShowroomBreathe {
+  0%,
+  100% {
+    transform: scale(1.01) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.055) translate3d(-0.9%, -0.5%, 0);
+  }
+}
+
+@keyframes behoIconAuraPulse {
+  0%,
+  100% {
+    transform: scale(0.92);
+    opacity: 0.48;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.95;
+  }
+}
+
+@keyframes behoIconFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@keyframes behoFlareBreathe {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: translateX(-50%) scaleX(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1.08);
+  }
+}
+
+@keyframes behoGlassSheen {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.28;
+  }
+  42% {
+    transform: translate3d(240%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes behoSlideCopyEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes behoSlideProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes behoPanelWipePulse {
+  0% {
+    opacity: 0.85;
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(120%, 0, 0);
+  }
+}
+
+.beho-showroom-breathe {
+  will-change: transform;
+  animation: behoShowroomBreathe 24s ease-in-out infinite;
+}
+
+.beho-icon-aura {
+  will-change: transform, opacity;
+  animation: behoIconAuraPulse 3.6s ease-in-out infinite;
+}
+
+.beho-icon-float {
+  will-change: transform;
+  animation: behoIconFloat 4.2s ease-in-out infinite;
+}
+
+.beho-flare-breathe {
+  will-change: transform, opacity;
+  animation: behoFlareBreathe 4.4s ease-in-out infinite;
+}
+
+.beho-glass-sheen {
+  will-change: transform, opacity;
+  animation: behoGlassSheen 8.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.beho-slide-copy-enter {
+  will-change: transform, opacity;
+  animation: behoSlideCopyEnter 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.beho-slide-progress {
+  transform-origin: left center;
+  will-change: transform;
+  animation: behoSlideProgress 5.2s linear forwards;
+}
+
+.beho-panel-wipe-pulse {
+  will-change: transform, opacity;
+  animation: behoPanelWipePulse 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beho-auth-fade-rise,
+  .beho-auth-stage-reveal,
+  .beho-auth-ambient-drift,
+  .beho-showroom-breathe,
+  .beho-icon-aura,
+  .beho-icon-float,
+  .beho-flare-breathe,
+  .beho-glass-sheen,
+  .beho-slide-copy-enter,
+  .beho-slide-progress,
+  .beho-panel-wipe-pulse {
+    animation: none;
+  }
+}
+
 
 
