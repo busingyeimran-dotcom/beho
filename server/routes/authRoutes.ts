@@ -128,8 +128,8 @@ export function createAuthRouter(): express.Router {
       const createdAt = new Date().toISOString();
 
       db.prepare(
-        `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, phone, city, country, created_at, updated_at, last_login_at)
-         VALUES (?, ?, ?, 'CUSTOMER', 'active', ?, ?, 0, NULL, NULL, 'Uganda', ?, ?, ?)`
+        `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, phone, city, country, signup_method, priority_status, login_count, created_at, updated_at, last_login_at)
+         VALUES (?, ?, ?, 'CUSTOMER', 'active', ?, ?, 0, NULL, NULL, 'Uganda', 'gmail_quick', 'qualified', 1, ?, ?, ?)`
       ).run(userId, rawEmail, derivedName, hash, salt, createdAt, createdAt, createdAt);
 
       row = db
@@ -161,13 +161,20 @@ export function createAuthRouter(): express.Router {
     }
 
     const nowIso = new Date().toISOString();
-    db.prepare(`UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?`).run(
-      nowIso,
-      nowIso,
-      row.id
-    );
+    if (!newlyRegistered) {
+      db.prepare(
+        `UPDATE users
+         SET last_login_at = ?, updated_at = ?, login_count = COALESCE(login_count, 0) + 1
+         WHERE id = ?`
+      ).run(nowIso, nowIso, row.id);
+    }
 
-    const updatedRow: DbUserRow = { ...row, last_login_at: nowIso, updated_at: nowIso };
+    const updatedRow: DbUserRow = {
+      ...row,
+      last_login_at: nowIso,
+      updated_at: nowIso,
+      login_count: newlyRegistered ? 1 : Number(row.login_count || 0) + 1,
+    };
     const authUser = toAuthenticatedUser(updatedRow);
     createSessionForUser(req, res, row.id, rememberMe);
 
@@ -239,8 +246,8 @@ export function createAuthRouter(): express.Router {
     const nowIso = new Date().toISOString();
 
     db.prepare(
-      `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, phone, city, country, created_at, updated_at, last_login_at)
-       VALUES (?, ?, ?, 'CUSTOMER', 'active', ?, ?, 0, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, phone, city, country, signup_method, priority_status, login_count, created_at, updated_at, last_login_at)
+       VALUES (?, ?, ?, 'CUSTOMER', 'active', ?, ?, 0, ?, ?, ?, 'registration_form', 'qualified', 1, ?, ?, ?)`
     ).run(
       userId,
       email,

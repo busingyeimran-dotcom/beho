@@ -4,6 +4,20 @@ import { DatabaseSync } from 'node:sqlite';
 
 export type UserRole = 'SUPER_ADMIN' | 'TECHNICAL_ADMIN' | 'QA_ADMIN' | 'CUSTOMER';
 
+export type SignupMethod =
+  | 'google'
+  | 'apple'
+  | 'gmail_quick'
+  | 'registration_form'
+  | 'system_seed';
+
+export type PriorityStatus =
+  | 'qualified'
+  | 'invited'
+  | 'tested'
+  | 'founder_preview'
+  | 'staff';
+
 export interface DbUserRow {
   id: string;
   email: string;
@@ -17,6 +31,9 @@ export interface DbUserRow {
   city: string | null;
   country: string | null;
   address: string | null;
+  signup_method?: SignupMethod | string | null;
+  priority_status?: PriorityStatus | string | null;
+  login_count?: number | null;
   created_at: string;
   updated_at: string;
   last_login_at: string | null;
@@ -190,4 +207,108 @@ function initSchema(db: DatabaseSync): void {
       updated_at TEXT NOT NULL
     );
   `);
+
+  migrateUsersPriorityColumns(db);
 }
+
+function migrateUsersPriorityColumns(db: DatabaseSync): void {
+  const columns = db.prepare(`PRAGMA table_info(users)`).all() as Array<{ name: string }>;
+  const existingCols = new Set(columns.map((c) => c.name));
+
+  if (!existingCols.has('signup_method')) {
+    db.exec(`ALTER TABLE users ADD COLUMN signup_method TEXT NOT NULL DEFAULT 'registration_form'`);
+  }
+  if (!existingCols.has('priority_status')) {
+    db.exec(`ALTER TABLE users ADD COLUMN priority_status TEXT NOT NULL DEFAULT 'qualified'`);
+  }
+  if (!existingCols.has('login_count')) {
+    db.exec(`ALTER TABLE users ADD COLUMN login_count INTEGER NOT NULL DEFAULT 1`);
+  }
+
+  const founderEmail = (process.env['BEHO_FOUNDER_PREVIEW_EMAIL'] || 'me@gmail.com')
+    .trim()
+    .toLowerCase();
+
+  // Ensure staff and founder preview accounts have accurate classification
+  db.prepare(
+    `UPDATE users
+     SET signup_method = 'system_seed', priority_status = 'staff'
+     WHERE role != 'CUSTOMER' AND priority_status != 'staff'`
+  ).run();
+
+  db.prepare(
+    `UPDATE users
+     SET signup_method = 'system_seed', priority_status = 'founder_preview'
+     WHERE LOWER(email) = LOWER(?)`
+  ).run(founderEmail);
+
+  // Backfill signup_method and login_count from audit_logs for existing customer accounts
+  const customers = db
+    .prepare(
+      `SELECT id, email, signup_method, priority_status, login_count
+       FROM users
+       WHERE role = 'CUSTOMER' AND LOWER(email) != LOWER(?)`
+    )
+    .all(founderEmail) as Array<{
+    id: string;
+    email: string;
+    signup_method: string | null;
+    priority_status: string | null;
+    login_count: number | null;
+  }>;
+
+  for (const customer of customers) {
+    if (!customer.priority_status || customer.priority_status === 'staff') {
+      db.prepare(`UPDATE users SET priority_status = 'qualified' WHERE id = ?`).run(customer.id);
+    }
+
+    const regLog = db
+      .prepare(
+        `SELECT action, details_json FROM audit_logs
+         WHERE LOWER(actor_email) = LOWER(?)
+           AND action IN ('auth.oauth_registered', 'auth.oauth_login_success', 'auth.early_access_gmail_registered', 'auth.customer_registered')
+         ORDER BY created_at ASC LIMIT 1`
+      )
+      .get(customer.email) as { action?: string; details_json?: string | null } | undefined;
+
+    if (regLog?.action && (!customer.signup_method || customer.signup_method === 'registration_form')) {
+      let inferredMethod = 'registration_form';
+      if (regLog.action === 'auth.early_access_gmail_registered') {
+        inferredMethod = 'gmail_quick';
+      } else if (
+        regLog.action === 'auth.oauth_registered' ||
+        regLog.action === 'auth.oauth_login_success'
+      ) {
+        let provider = 'google';
+        if (regLog.details_json) {
+          try {
+            const parsed = JSON.parse(regLog.details_json) as { provider?: string };
+            if (parsed.provider === 'apple') provider = 'apple';
+          } catch {
+            // Keep default google
+          }
+        }
+        inferredMethod = provider;
+      }
+      if (inferredMethod !== customer.signup_method) {
+        db.prepare(`UPDATE users SET signup_method = ? WHERE id = ?`).run(
+          inferredMethod,
+          customer.id
+        );
+      }
+    }
+
+    const loginStats = db
+      .prepare(
+        `SELECT COUNT(*) AS count FROM audit_logs
+         WHERE LOWER(actor_email) = LOWER(?)
+           AND action IN ('auth.login_success', 'auth.oauth_login_success', 'auth.oauth_registered', 'auth.early_access_gmail_registered', 'auth.customer_registered')`
+      )
+      .get(customer.email) as { count?: number } | undefined;
+    const observedLogins = Math.max(1, Number(loginStats?.count || 0));
+    if (observedLogins > Number(customer.login_count || 0)) {
+      db.prepare(`UPDATE users SET login_count = ? WHERE id = ?`).run(observedLogins, customer.id);
+    }
+  }
+}
+

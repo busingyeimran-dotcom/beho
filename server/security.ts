@@ -33,6 +33,9 @@ export interface AuthenticatedUser {
   city: string | null;
   country: string | null;
   address: string | null;
+  signupMethod?: string;
+  priorityStatus?: string;
+  priorityRank?: number | null;
   destination: string;
   lastLoginAt: string | null;
   createdAt: string;
@@ -98,8 +101,27 @@ export function validatePasswordStrength(password: string): string | null {
   return null;
 }
 
+export function getEarlyAccessPriorityRank(userId: string): number | null {
+  try {
+    const db = getPlatformDb();
+    const founderEmail = getFounderPreviewEmail();
+    const rows = db
+      .prepare(
+        `SELECT id FROM users
+         WHERE role = 'CUSTOMER' AND LOWER(email) != LOWER(?)
+         ORDER BY created_at ASC, rowid ASC`
+      )
+      .all(founderEmail) as Array<{ id: string }>;
+    const idx = rows.findIndex((r) => r.id === userId);
+    return idx >= 0 ? idx + 1 : null;
+  } catch {
+    return null;
+  }
+}
+
 export function toAuthenticatedUser(row: DbUserRow): AuthenticatedUser {
   const canAccessMarketplace = isFounderMarketplaceEmail(row.email);
+  const isEarlyAccessCustomer = row.role === 'CUSTOMER' && !canAccessMarketplace;
   return {
     id: row.id,
     email: row.email,
@@ -112,6 +134,11 @@ export function toAuthenticatedUser(row: DbUserRow): AuthenticatedUser {
     city: row.city,
     country: row.country,
     address: row.address,
+    signupMethod: String(row.signup_method || (isEarlyAccessCustomer ? 'registration_form' : 'system_seed')),
+    priorityStatus: String(
+      row.priority_status || (isEarlyAccessCustomer ? 'qualified' : canAccessMarketplace ? 'founder_preview' : 'staff')
+    ),
+    priorityRank: isEarlyAccessCustomer ? getEarlyAccessPriorityRank(row.id) : null,
     destination: ROLE_DESTINATIONS[row.role] || '/',
     lastLoginAt: row.last_login_at,
     createdAt: row.created_at,

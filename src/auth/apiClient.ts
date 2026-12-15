@@ -15,6 +15,9 @@ export interface AuthUser {
   destination: string;
   lastLoginAt: string | null;
   createdAt: string;
+  signupMethod?: string;
+  priorityStatus?: string;
+  priorityRank?: number | null;
 }
 
 export const ROLE_DESTINATIONS: Record<UserRole, string> = {

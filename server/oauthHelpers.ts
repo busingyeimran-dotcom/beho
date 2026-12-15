@@ -477,12 +477,17 @@ export function completeSocialSignIn(
       };
     }
 
-    db.prepare(`UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?`).run(
-      nowIso,
-      nowIso,
-      existing.id
-    );
-    const updatedRow: DbUserRow = { ...existing, last_login_at: nowIso, updated_at: nowIso };
+    db.prepare(
+      `UPDATE users
+       SET last_login_at = ?, updated_at = ?, login_count = COALESCE(login_count, 0) + 1
+       WHERE id = ?`
+    ).run(nowIso, nowIso, existing.id);
+    const updatedRow: DbUserRow = {
+      ...existing,
+      last_login_at: nowIso,
+      updated_at: nowIso,
+      login_count: Number(existing.login_count || 0) + 1,
+    };
     const authUser = toAuthenticatedUser(updatedRow);
     createSessionForUser(req, res, existing.id, true);
 
@@ -515,9 +520,9 @@ export function completeSocialSignIn(
   const userId = crypto.randomUUID();
   const { hash, salt } = hashPassword(generateStrongPassword(28));
   db.prepare(
-    `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, phone, city, country, created_at, updated_at, last_login_at)
-     VALUES (?, ?, ?, 'CUSTOMER', 'active', ?, ?, 0, NULL, NULL, 'Uganda', ?, ?, ?)`
-  ).run(userId, email, profile.fullName, hash, salt, nowIso, nowIso, nowIso);
+    `INSERT INTO users (id, email, full_name, role, status, password_hash, password_salt, must_change_password, phone, city, country, signup_method, priority_status, login_count, created_at, updated_at, last_login_at)
+     VALUES (?, ?, ?, 'CUSTOMER', 'active', ?, ?, 0, NULL, NULL, 'Uganda', ?, 'qualified', 1, ?, ?, ?)`
+  ).run(userId, email, profile.fullName, hash, salt, provider, nowIso, nowIso, nowIso);
 
   const createdRow = db
     .prepare(`SELECT * FROM users WHERE id = ? LIMIT 1`)

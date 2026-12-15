@@ -1,12 +1,59 @@
 import express, { type Response } from 'express';
 import { getPlatformDb } from '../db';
-import { logAudit, requireRoles, type AuthedRequest } from '../security';
+import {
+  getFounderPreviewEmail,
+  logAudit,
+  requireRoles,
+  type AuthedRequest,
+} from '../security';
+
+interface EarlyAccessDbRow {
+  id: string;
+  email: string;
+  full_name: string;
+  role: string;
+  status: string;
+  phone: string | null;
+  city: string | null;
+  country: string | null;
+  signup_method: string | null;
+  priority_status: string | null;
+  login_count: number | null;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+function queryPriorityQueue() {
+  const db = getPlatformDb();
+  const founderEmail = getFounderPreviewEmail();
+  const rows = db
+    .prepare(
+      `SELECT id, email, full_name, role, status, phone, city, country,
+              signup_method, priority_status, login_count, created_at, last_login_at
+       FROM users
+       WHERE role = 'CUSTOMER' AND LOWER(email) != LOWER(?)
+       ORDER BY created_at ASC, rowid ASC`
+    )
+    .all(founderEmail) as unknown as EarlyAccessDbRow[];
+
+  return rows.map((row, idx) => ({
+    ...row,
+    priority_rank: idx + 1,
+    signup_method: row.signup_method || 'registration_form',
+    priority_status:
+      row.priority_status && row.priority_status !== 'staff' && row.priority_status !== 'founder_preview'
+        ? row.priority_status
+        : 'qualified',
+    login_count: Math.max(1, Number(row.login_count || 1)),
+  }));
+}
 
 export function createAdminRouter(): express.Router {
   const router = express.Router();
   router.use(requireRoles(['SUPER_ADMIN']));
 
   router.get('/overview', (_req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     const db = getPlatformDb();
     const usersByRole = db
       .prepare(`SELECT role, COUNT(*) AS count FROM users GROUP BY role`)
@@ -34,6 +81,10 @@ export function createAdminRouter(): express.Router {
       .prepare(`SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 20`)
       .all();
 
+    const priorityQueue = queryPriorityQueue();
+    const invitedCount = priorityQueue.filter((u) => u.priority_status === 'invited').length;
+    const testedCount = priorityQueue.filter((u) => u.priority_status === 'tested').length;
+
     const totalGmvUgx = orderRows.reduce((sum: number, item: { amount_ugx: number; status: string }) => {
       return sum + Number(item.amount_ugx || 0);
     }, 0);
@@ -43,6 +94,9 @@ export function createAdminRouter(): express.Router {
       kpis: {
         totalUsers: usersByRole.reduce((s, r) => s + Number(r.count), 0),
         usersByRole,
+        earlyAccessCount: priorityQueue.length,
+        invitedEarlyAccessCount: invitedCount,
+        testedEarlyAccessCount: testedCount,
         totalSellers: sellerStats.reduce((s, r) => s + Number(r.count), 0),
         sellerStats,
         totalModeratedListings: listingStats.reduce((s, r) => s + Number(r.count), 0),
@@ -52,18 +106,84 @@ export function createAdminRouter(): express.Router {
         activeSessions,
         openQaCount,
       },
+      priorityQueuePreview: priorityQueue.slice(0, 15),
       recentAudit,
     });
   });
 
-  router.get('/users', (_req: AuthedRequest, res: Response) => {
+  // Dedicated First-Priority Early Access Testers Queue (ordered earliest registered first: #1, #2, #3...)
+  router.get('/early-access', (_req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const queue = queryPriorityQueue();
+    const summary = {
+      total: queue.length,
+      qualified: queue.filter((u) => u.priority_status === 'qualified').length,
+      invited: queue.filter((u) => u.priority_status === 'invited').length,
+      tested: queue.filter((u) => u.priority_status === 'tested').length,
+      byMethod: {
+        google: queue.filter((u) => u.signup_method === 'google').length,
+        gmail_quick: queue.filter((u) => u.signup_method === 'gmail_quick').length,
+        registration_form: queue.filter((u) => u.signup_method === 'registration_form').length,
+        apple: queue.filter((u) => u.signup_method === 'apple').length,
+      },
+    };
+    res.status(200).json({ ok: true, summary, testers: queue });
+  });
+
+  router.patch('/early-access/:id', (req: AuthedRequest, res: Response) => {
+    const targetId = String(req.params.id || '');
+    const allowed = new Set(['qualified', 'invited', 'tested']);
+    const priorityStatus =
+      typeof req.body?.priorityStatus === 'string' ? req.body.priorityStatus.trim() : '';
+    if (!allowed.has(priorityStatus)) {
+      res.status(400).json({ error: 'Invalid priority stage. Use qualified, invited, or tested.' });
+      return;
+    }
+
     const db = getPlatformDb();
-    const users = db
+    const target = db
+      .prepare(`SELECT id, email, role FROM users WHERE id = ? LIMIT 1`)
+      .get(targetId) as { id: string; email: string; role: string } | undefined;
+    if (!target || target.role !== 'CUSTOMER') {
+      res.status(404).json({ error: 'Early-access tester account not found.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    db.prepare(`UPDATE users SET priority_status = ?, updated_at = ? WHERE id = ?`).run(
+      priorityStatus,
+      nowIso,
+      targetId
+    );
+
+    logAudit({
+      actor: req.authUser,
+      action: 'admin.priority_status_updated',
+      targetType: 'user',
+      targetId,
+      details: { email: target.email, priorityStatus },
+      req,
+    });
+
+    res.status(200).json({ ok: true, id: targetId, priorityStatus });
+  });
+
+  router.get('/users', (_req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const db = getPlatformDb();
+    const priorityMap = new Map(queryPriorityQueue().map((item) => [item.id, item.priority_rank]));
+    const rows = db
       .prepare(
-        `SELECT id, email, full_name, role, status, must_change_password, phone, city, country, created_at, last_login_at
-         FROM users ORDER BY created_at DESC`
+        `SELECT id, email, full_name, role, status, must_change_password, phone, city, country,
+                signup_method, priority_status, login_count, created_at, last_login_at
+         FROM users ORDER BY created_at ASC, rowid ASC`
       )
-      .all();
+      .all() as unknown as Array<Record<string, unknown>>;
+
+    const users = rows.map((row) => ({
+      ...row,
+      priority_rank: priorityMap.get(String(row.id)) ?? null,
+    }));
     res.status(200).json({ ok: true, users });
   });
 

@@ -281,8 +281,10 @@ export const EarlyAccessPortal: React.FC<EarlyAccessPortalProps> = ({
                 <p className="text-[11.5px] tracking-[0.12em] uppercase text-white/50">
                   Priority Pass Reference
                 </p>
-                <p className="mt-1 text-[14px] font-mono-tech font-semibold text-[#f3d17a]">
-                  {priorityCode}
+                <p className="mt-1 text-[14px] font-mono-tech font-semibold text-[#f3d17a] tabular-nums">
+                  {typeof user.priorityRank === 'number' && user.priorityRank > 0
+                    ? `Priority #${user.priorityRank} · ${priorityCode}`
+                    : priorityCode}
                 </p>
               </div>
 
@@ -292,7 +294,13 @@ export const EarlyAccessPortal: React.FC<EarlyAccessPortalProps> = ({
                 </p>
                 <p className="mt-1 text-[14px] font-medium text-white flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Confirmed · Pre-Release Priority</span>
+                  <span>
+                    {user.priorityStatus === 'invited'
+                      ? 'Invited · First-Priority Test Access'
+                      : user.priorityStatus === 'tested'
+                      ? 'Verified Founding Tester'
+                      : 'Confirmed · Pre-Release Priority'}
+                  </span>
                 </p>
               </div>
             </div>
